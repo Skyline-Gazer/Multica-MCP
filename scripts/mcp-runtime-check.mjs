@@ -78,7 +78,8 @@ try{
   if(path.endsWith("/oauth"))for(const t of listing.tools)assert.deepEqual(t._meta?.securitySchemes,[{type:"oauth2",scopes:["multica:read"]}]);
   const call=async(name,args)=>{const v=await result(await rpc(path,bearer,"tools/call",{name,arguments:args},version));assert.ok(!v.isError,JSON.stringify(v).slice(0,500));return v.content[0].text;};
   const status=await call("list_issues",{view:"compact",format:"tsv",fields:"identifier,status"});
-  assert.match(status,/DEMO-1/);assert.ok(!status.includes("full-only evidence"));
+  const table=status.split(/\r?\n/).filter(line=>line.length&&!line.startsWith("# "));
+  assert.deepEqual(table,["identifier\tstatus","DEMO-1\ttodo"]);
   const before=upstream;
   const ref=JSON.parse(await call("get_issue_comments",{issue_id:I,view:"full",format:"md",delivery:"reference"}));
   assert.equal(upstream,before);assert.equal(ref.summary.observation,"NOT_FETCHED");
