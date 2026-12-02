@@ -1,0 +1,7 @@
+# Security policy
+
+This experimental adapter is for trusted, single-user self-hosted deployments. It is not a multi-tenant authorization service. Do not use account-wide tokens to provide access to untrusted third parties. Use dedicated credentials with an expiration, limit workspace/project access upstream when possible, and rotate credentials after suspected exposure.
+
+Report suspected vulnerabilities privately using GitHub's private vulnerability reporting if enabled, or request a private reporting channel from the maintainers without posting details publicly. Never include real secrets, private comments, or unredacted task transcripts in issues. Revoke exposed Multica PATs and rotate the downstream client token immediately.
+
+Known gaps: live API contract qualification, atomic upstream scope enforcement, complete data minimization, standard OAuth, and independent security review. Mock tests alone are not a production security audit.
