@@ -6,7 +6,7 @@ An API-first, self-hosted, read-only gateway for [Multica](https://multica.ai), 
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Skyline-Gazer/Multica-MCP)
 
-**Experimental v0.3.1 — trusted single-user deployments only.** See [CI](https://github.com/Skyline-Gazer/Multica-MCP/actions/workflows/ci.yml) for build and mock test results. Live API and client interoperability still require qualification. Optional external OAuth resource-server support is available; write tools remain disabled. This is an independent community project, not an official Multica or Cloudflare service.
+**Experimental v0.3.1 — trusted single-user deployments only.** See [CI](https://github.com/Skyline-Gazer/Multica-MCP/actions/workflows/ci.yml) for build and mock test results. Live REST and ChatGPT OAuth read calls have succeeded in a single-owner deployment; other clients, refresh, and full live qualification remain open. Optional external OAuth resource-server support is available; write tools remain disabled. This is an independent community project, not an official Multica or Cloudflare service.
 
 ## Architecture
 
@@ -153,7 +153,7 @@ Set these optional Worker variables/secrets:
 
 OAuth stays off unless explicitly enabled. The public discovery endpoint /.well-known/oauth-protected-resource/mcp/oauth exposes only issuer, resource and scope. All MCP requests require a validated access token; anonymous requests receive a 401 discovery challenge. REST and legacy MCP still require the original bearer. Tokens are not passed upstream. There is no new storage binding. JWT access tokens remain valid until expiry unless the owner/configuration is changed; configure short token lifetimes and provider revocation policies.
 
-In ChatGPT Plugins, if your account/workspace offers Add custom MCP server, enter the /mcp/oauth URL, choose OAuth and the provider-supported client registration mode; copy the actual callback URI displayed by ChatGPT to the provider configuration. Install/test the resulting plugin, then verify list_issues with compact TSV, full comments on demand, and fetch_resource. Personal plugin creation does not guarantee remote MCP connection eligibility. See [OpenAI connection requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) and [OAuth integration](https://developers.openai.com/plugins/build/auth). If the connection option is absent, do not weaken authentication. This version does not claim live ChatGPT compatibility.
+In ChatGPT Plugins, if your account/workspace offers Add custom MCP server, enter the /mcp/oauth URL, choose OAuth and the provider-supported client registration mode; copy the actual callback URI displayed by ChatGPT to the provider configuration. Install/test the resulting plugin, then verify list_issues with compact TSV, full comments on demand, and fetch_resource. Personal plugin creation does not guarantee remote MCP connection eligibility. See [OpenAI connection requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) and [OAuth integration](https://developers.openai.com/plugins/build/auth). If the connection option is absent, do not weaken authentication. A single-owner ChatGPT connection has passed real project, issue-list and empty active-task reads. Follow the [step-by-step Auth0 and ChatGPT runbook](docs/chatgpt-integration.md); this is not a guarantee of eligibility or interoperability for every account.
 
 ### Configuration diagnostics
 
@@ -196,6 +196,7 @@ npm install
 npm test
 npm run build
 npm run test:runtime
+npm run test:mcp-runtime
 umask 077
 cp .dev.vars.example .dev.vars
 # Edit .dev.vars privately, replacing all placeholders.
@@ -226,12 +227,14 @@ See [SECURITY.md](SECURITY.md) for reporting and deployment boundaries.
 - [x] Mock-based tests for authorization, scope and bounded responses
 - [x] Native Workers runtime regression test (mocked upstream HTTP; no live credentials)
 - [x] Format negotiation and stateless authenticated reference delivery
-- [ ] Live client interoperability for v0.3.1
+- [x] Live ChatGPT project, compact TSV issue list and empty active-task reads
+- [ ] Other clients, populated active tasks and complete upstream pagination qualification
 - [ ] Committed dependency lockfile and reproducible install
 - [ ] Live API, pagination and thread validation
 - [ ] End-to-end deployed Worker / client interoperability tests
 - [x] Optional external OAuth resource server with owner/scope pinning
-- [ ] Live OAuth provider and ChatGPT authorization / refresh qualification
+- [x] Auth0 + ChatGPT authorization and initial live reads (single-owner deployment)
+- [ ] Live OAuth refresh, disconnect/revocation and ChatGPT full Markdown reference qualification
 - [ ] Independent security review before production
 
 Write operations, agent dispatch, cancellation and automation are intentionally out of scope for the first release. Contributions that improve compatibility tests, documentation and security are welcome. Include sanitized reproducible fixtures rather than real credentials or workspace data.
