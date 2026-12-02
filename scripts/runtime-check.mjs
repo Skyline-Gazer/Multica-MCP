@@ -6,11 +6,13 @@ import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 const require=createRequire(import.meta.url);
 const fromWrangler=createRequire(require.resolve("wrangler"));
-const {Miniflare,createFetchMock}=fromWrangler("miniflare");
+const {Miniflare}=fromWrangler("miniflare");
+const fromMiniflare=createRequire(fromWrangler.resolve("miniflare"));
+const {MockAgent}=fromMiniflare("undici");
 const cfg=JSON.parse(readFileSync("wrangler.jsonc","utf8"));
 const P="11111111-1111-4111-8111-111111111111";
 const key="a".repeat(64);
-const mock=createFetchMock();
+const mock=new MockAgent();
 mock.disableNetConnect();
 const origin=mock.get("https://api.multica.ai");
 const opts={headers:{"content-type":"application/json"}};
@@ -21,6 +23,7 @@ const mf=new Miniflare({
  modules:true,
  scriptPath:resolve("scripts/runtime-worker.mjs"),
  modulesRoot:process.cwd(),
+ modulesRules:[{type:"ESModule",include:["**/*.js","**/*.mjs"]}],
  compatibilityDate:cfg.compatibility_date,
  compatibilityFlags:cfg.compatibility_flags,
  bindings:{MULTICA_PAT:"mul_test_dummy_only",MULTICA_WORKSPACE_ID:"example-team",MULTICA_PROJECT_ID:P,MCP_ACCESS_TOKEN:key},
