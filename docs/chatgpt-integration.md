@@ -133,8 +133,8 @@ Checked 2026-12-02. The specific gateway configuration and acceptance claims abo
 [policies]: https://auth0.com/blog/developers-guide-api-access-policies-auth0/
 [pkce]: https://support.auth0.com/center/s/article/Login-failed-PKCE-NOT-ALLOWED-error-after-logging-in-on-a-Native-application
 [callback]: https://support.auth0.com/center/s/article/Callback-URL-Mismatch-Error-Is-Not-in-the-List-of-Allowed-Callback-URLs
-[identity]: https://tus.auth0.com/docs/manage-users/user-accounts/identify-users
-[database]: https://dev.auth0.com/docs/connections/database
+[identity]: https://auth0.com/docs/manage-users/user-accounts/identify-users
+[database]: https://auth0.com/docs/authenticate/database-connections
 [refresh]: https://support.auth0.com/center/s/article/Refresh-token-and-session-management
 
 Further reading: [Auth0 refresh token/session management][refresh].
