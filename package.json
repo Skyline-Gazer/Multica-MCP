@@ -11,7 +11,8 @@
     "dev": "wrangler dev",
     "build": "wrangler deploy --dry-run --outdir dist",
     "deploy": "wrangler deploy",
-    "test:runtime": "node scripts/runtime-check.mjs"
+    "test:runtime": "node scripts/runtime-check.mjs",
+    "test:mcp-runtime": "node scripts/mcp-runtime-check.mjs"
   },
   "dependencies": {
     "agents": "0.31.0",

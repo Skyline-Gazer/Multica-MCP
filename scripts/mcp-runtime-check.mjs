@@ -1,0 +1,96 @@
+// Exercise the actual Wrangler bundle in native workerd, not a replacement REST entrypoint.
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {readFileSync,readdirSync} from "node:fs";
+import {generateKeyPair,exportJWK,SignJWT} from "jose";
+const require=createRequire(import.meta.url);
+const fromWrangler=createRequire(require.resolve("wrangler"));
+const {Miniflare,Response:MFResponse}=fromWrangler("miniflare");
+const Reply=MFResponse??Response;
+const cfg=JSON.parse(readFileSync("wrangler.jsonc","utf8"));
+const P="11111111-1111-4111-8111-111111111111",I="33333333-3333-4333-8333-333333333333";
+const key="a".repeat(64),pat="mul_test_dummy_only",origin="https://gateway.test",issuer="https://identity.test/",resource=origin+"/mcp/oauth";
+const bindings={MULTICA_PAT:pat,MULTICA_WORKSPACE_ID:"example-team",MULTICA_PROJECT_ID:P,MCP_ACCESS_TOKEN:key,ENABLE_OAUTH:"true",OAUTH_RESOURCE:resource,OAUTH_ISSUER:issuer,OAUTH_JWKS_URL:issuer+".well-known/jwks.json",OAUTH_SUBJECT:"owner"};
+const {publicKey,privateKey}=await generateKeyPair("RS256",{extractable:true});
+const jwk={...await exportJWK(publicKey),kid:"test-key",alg:"RS256",use:"sig"};
+const sign=async(sub="owner",scope="multica:read",aud=resource)=>new SignJWT({scope}).setProtectedHeader({alg:"RS256",kid:"test-key",typ:"at+jwt"}).setIssuer(issuer).setSubject(sub).setAudience(aud).setIssuedAt().setExpirationTime("5m").sign(privateKey);
+const token=await sign();
+let upstream=0,jwks=0;
+const json=x=>new Reply(JSON.stringify(x),{headers:{"content-type":"application/json"}});
+const handler=async request=>{
+ const u=new URL(request.url);
+ if(u.href===bindings.OAUTH_JWKS_URL){
+   jwks++;assert.equal(request.headers.get("authorization"),null);return json({keys:[jwk]});
+ }
+ assert.equal(u.origin,"https://api.multica.ai");assert.equal(request.method,"GET");
+ assert.equal(request.headers.get("authorization"),"Bearer "+pat);
+ assert.equal(request.headers.get("x-workspace-slug"),"example-team");
+ upstream++;
+ const issue={id:I,project_id:P,identifier:"DEMO-1",title:"Fixture",status:"todo",description:"full-only evidence"};
+ if(u.pathname==="/api/projects")return json({projects:[{id:P,title:"Fixture project"}]});
+ if(u.pathname==="/api/issues")return json({issues:[issue]});
+ if(u.pathname==="/api/issues/"+I)return json(issue);
+ if(u.pathname==="/api/issues/"+I+"/comments")return json({comments:[{id:I,content:"review evidence\n"+"x".repeat(1100)}]});
+ if(u.pathname==="/api/issues/"+I+"/active-task")return json({tasks:[]});
+ return new Reply("unexpected",{status:404});
+};
+const entries=readdirSync("dist",{recursive:true}).filter(p=>typeof p==="string"&&/\.(js|mjs)$/.test(p));
+const main=entries.includes("index.js")?"index.js":entries.length===1?entries[0]:null;
+assert.ok(main,"cannot identify bundled Worker entry: "+entries.join(","));
+const modules=Object.fromEntries(entries.map(p=>[p,{type:"esm",contents:readFileSync("dist/"+p,"utf8")}]));
+const mf=new Miniflare({workers:[{config:{
+ name:"mcp-smoke",compatibilityDate:cfg.compatibility_date,compatibilityFlags:cfg.compatibility_flags,
+ manifest:{mainModule:main,modulesRoot:process.cwd()+"/dist",modules},
+ env:Object.fromEntries(Object.entries(bindings).map(([k,value])=>[k,{type:"text",value}]))
+},dev:{outboundService:{type:"fetcher",handler}}}]});
+let sequence=0;
+async function rpc(path,bearer,method,params={},version="2025-11-25"){
+ const r=await mf.dispatchFetch(origin+path,{method:"POST",headers:{accept:"application/json, text/event-stream","content-type":"application/json","mcp-protocol-version":version,...(bearer?{authorization:"Bearer "+bearer}:{})},body:JSON.stringify({jsonrpc:"2.0",id:++sequence,method,params})});
+ return r;
+}
+async function result(r){
+ const body=await r.text();
+ assert.equal(r.status,200,body.slice(0,500));
+ let data;
+ if(r.headers.get("content-type")?.includes("text/event-stream")){
+  const messages=body.split(/\r?\n/).filter(x=>x.startsWith("data:")).map(x=>JSON.parse(x.slice(5).trim()));
+  data=messages.find(x=>x.id===sequence);
+ }else data=JSON.parse(body);
+ assert.ok(data&&!data.error,JSON.stringify(data).slice(0,500));
+ return data.result;
+}
+try{
+ const meta=await mf.dispatchFetch(origin+"/.well-known/oauth-protected-resource/mcp/oauth");
+ assert.equal(meta.status,200);assert.equal((await meta.json()).resource,resource);
+ for(const bad of [undefined,key,await sign("other"),await sign("owner","multica:read",origin+"/wrong")]){
+  const r=await rpc("/mcp/oauth",bad,"tools/list");
+  assert.equal(r.status,401);assert.match(r.headers.get("www-authenticate"),/resource_metadata=/);
+ }
+ assert.equal((await rpc("/mcp/oauth",await sign("owner","other:read"),"tools/list")).status,403);
+ assert.equal(upstream,0);
+ for(const [path,bearer] of [["/mcp",key],["/mcp/oauth",token]]){
+  const init=await result(await rpc(path,bearer,"initialize",{protocolVersion:"2025-11-25",capabilities:{},clientInfo:{name:"qualification",version:"1.0"}}));
+  assert.equal(init.serverInfo.name,"multica-mcp");
+  const version=init.protocolVersion;
+  const listing=await result(await rpc(path,bearer,"tools/list",{},version));
+  assert.deepEqual(listing.tools.map(x=>x.name).sort(),["fetch_resource","get_active_task","get_issue","get_issue_comments","get_issue_runs","get_issue_usage","list_issues","list_projects"].sort());
+  for(const t of listing.tools){assert.equal(t.annotations.readOnlyHint,true);assert.equal(t.annotations.destructiveHint,false);}
+  if(path.endsWith("/oauth"))for(const t of listing.tools)assert.deepEqual(t._meta?.securitySchemes,[{type:"oauth2",scopes:["multica:read"]}]);
+  const call=async(name,args)=>{const v=await result(await rpc(path,bearer,"tools/call",{name,arguments:args},version));assert.ok(!v.isError,JSON.stringify(v).slice(0,500));return v.content[0].text;};
+  const status=await call("list_issues",{view:"compact",format:"tsv",fields:"identifier,status"});
+  assert.match(status,/DEMO-1/);assert.ok(!status.includes("full-only evidence"));
+  const before=upstream;
+  const ref=JSON.parse(await call("get_issue_comments",{issue_id:I,view:"full",format:"md",delivery:"reference"}));
+  assert.equal(upstream,before);assert.equal(ref.summary.observation,"NOT_FETCHED");
+  const report=await call("fetch_resource",{url:ref.resource.url});
+  assert.match(report,/review evidence/);assert.ok(report.includes("x".repeat(1100)));
+  const idle=JSON.parse(await call("get_active_task",{issue_id:I,view:"compact"}));
+  assert.deepEqual(idle.data,[]);
+  console.log("MCP_TRANSPORT_PASS "+path+" protocol="+version);
+ }
+ assert.ok(jwks>0);
+ assert.equal((await rpc("/mcp",token,"tools/list")).status,401);
+ const rest=await mf.dispatchFetch(origin+"/api/v1/projects",{headers:{authorization:"Bearer "+token}});
+ assert.equal(rest.status,401);
+ console.log("MCP_RUNTIME_PASS: authenticated protocol, discovery, scoped tools, live references, no cross-lane credential reuse");
+}finally{await mf.dispose();}
