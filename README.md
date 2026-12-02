@@ -4,7 +4,7 @@ A self-hosted, read-only remote Model Context Protocol (MCP) bridge for [Multica
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Skyline-Gazer/Multica-MCP)
 
-**Experimental v0.1.0 — trusted single-user deployments only.** Cloud API compatibility, Worker bundling and live client interoperability require validation. OAuth and write tools are not implemented. This is an independent community project, not an official Multica or Cloudflare service.
+**Experimental v0.1.0 — trusted single-user deployments only.** Core tests (11/11) and Wrangler dry-run bundling passed in [CI](https://github.com/Skyline-Gazer/Multica-MCP/actions/workflows/ci.yml). Cloud API compatibility, live deployment and client interoperability still require validation. OAuth and write tools are not implemented. This is an independent community project, not an official Multica or Cloudflare service.
 
 ## Architecture
 
@@ -132,7 +132,8 @@ See [SECURITY.md](SECURITY.md) for reporting and deployment boundaries.
 - [x] Read-only REST adapter and MCP tool registration
 - [x] Cloudflare deploy template and secret discovery metadata
 - [x] Mock-based tests for authorization, scope and bounded responses
-- [ ] Dependency lockfile and successful full Worker build
+- [x] Successful Wrangler dry-run bundle in CI
+- [ ] Committed dependency lockfile and reproducible install
 - [ ] Live API, pagination and thread validation
 - [ ] End-to-end deployed Worker / client interoperability tests
 - [ ] Standard MCP OAuth authorization and revocation
