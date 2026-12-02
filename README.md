@@ -1,23 +1,29 @@
-# Multica MCP
+# Multica Gateway (Multica-MCP)
 
-A self-hosted, read-only remote Model Context Protocol (MCP) bridge for [Multica](https://multica.ai). Deploy it to your own Cloudflare account and let a trusted MCP client inspect projects, issues, comments, runs and usage without access to your execution hosts.
+An API-first, self-hosted, read-only gateway for [Multica](https://multica.ai), with optional remote MCP compatibility. Deploy to your own Cloudflare account to give trusted clients a scoped credential, compact responses and project snapshots without exposing the upstream PAT.
+
+**Native first:** If your trusted client already supports the Multica API or official CLI, use those directly; no gateway or MCP is required. Use this gateway when you need a restricted downstream credential, bounded responses, a stable integration surface or MCP compatibility.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Skyline-Gazer/Multica-MCP)
 
-**Experimental v0.1.0 — trusted single-user deployments only.** Core tests (11/11) and Wrangler dry-run bundling passed in [CI](https://github.com/Skyline-Gazer/Multica-MCP/actions/workflows/ci.yml). Cloud API compatibility, live deployment and client interoperability still require validation. OAuth and write tools are not implemented. This is an independent community project, not an official Multica or Cloudflare service.
+**Experimental v0.2.0 — trusted single-user deployments only.** See [CI](https://github.com/Skyline-Gazer/Multica-MCP/actions/workflows/ci.yml) for build and mock test results. Live API and client interoperability still require qualification. OAuth and write tools are not implemented. This is an independent community project, not an official Multica or Cloudflare service.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    A["MCP clients: CLI / desktop / agent harness"]
+    A["HTTP clients / scripts / agent harness"]
+    Z["MCP clients (optional)"]
     subgraph W["Your Cloudflare account"]
-        B["Worker /mcp: Streamable HTTP"]
+        R["REST /api/v1/* + OpenAPI"]
+        B["Optional /mcp: Streamable HTTP"]
         C["Bearer authentication"]
         D["Read-only tools and project checks"]
         E["Multica REST client"]
         S["Worker Secrets: upstream PAT + client credential"]
-        B --> C --> D --> E
+        R --> C
+        B --> C
+        C --> D --> E
         S -. credentials .-> C
         S -. credentials .-> E
     end
@@ -27,7 +33,8 @@ flowchart TD
         F <--> G
     end
     H["Execution hosts — existing Multica daemons and AI runtimes"]
-    A <-->|HTTPS / MCP| B
+    A <-->|HTTPS REST| R
+    Z <-->|HTTPS MCP| B
     E <-->|HTTPS GET| F
     G <-->|Task dispatch and status reports| H
 ```
@@ -39,7 +46,7 @@ The Worker is stateless and calls the Multica Cloud API directly. It does not ru
 1. Create a dedicated, expiring Multica personal access token in Settings. Obtain the full UUIDs of the workspace and project from Multica (for example, via its CLI list commands; consult installed CLI help).
 2. Generate a **separate** client credential with `openssl rand -hex 32`. Store both credentials in a password manager.
 3. Click **Deploy to Cloudflare** above. Sign in, authorize repository creation/connection and select your Worker name. The deploy template declares four required secrets; enter the values in the setup form, not in Git. If the dashboard does not prompt for them, add them under the Worker's **Settings → Variables and Secrets** as secrets before completing/retrying deployment. Never use plaintext repository variables for credentials.
-4. Accept the default deploy command (`npm run deploy`). When deployment succeeds, copy the actual HTTPS Worker URL and append `/mcp`.
+4. Accept the default deploy command (`npm run deploy`). When deployment succeeds, copy the actual HTTPS Worker URL ; use `/api/v1/projects` for REST or append `/mcp` for an MCP client.
 5. Validate the endpoint and compare tool output to Multica before trusting it. The service rejects missing or invalid configuration and does not offer anonymous access.
 
 | Configuration | Value |
@@ -51,7 +58,35 @@ The Worker is stateless and calls the Multica Cloud API directly. It does not ru
 
 Cloudflare's deployment flow creates a repository in your own account. Keep your deployed configuration private. This template needs no paid-only storage binding, but usage remains subject to Workers plan limits and your Multica subscription.
 
-## Connect an MCP client
+## REST API (recommended gateway interface)
+
+Use the gateway only when its scope and response controls are useful. The same independent client bearer credential works for both transports. The legacy secret name `MCP_ACCESS_TOKEN` is retained for compatibility.
+
+```sh
+# Export GATEWAY_URL and MCP_ACCESS_TOKEN privately first.
+curl -fsS -H "Authorization: Bearer $MCP_ACCESS_TOKEN" \
+  "$GATEWAY_URL/api/v1/issues?limit=20&fields=id,identifier,title,status"
+```
+
+| GET endpoint | Purpose |
+| --- | --- |
+| /api/v1/projects | Allowed project |
+| /api/v1/issues | Issue page |
+| /api/v1/project-snapshot | One issue page and counts by status on that page |
+| /api/v1/issues/{issue_id} | Issue detail |
+| /api/v1/issues/{issue_id}/comments | Comments |
+| /api/v1/issues/{issue_id}/runs | Run history |
+| /api/v1/issues/{issue_id}/usage | Usage |
+| /api/v1/issues/{issue_id}/active-task | Active task |
+| /openapi.json | Authenticated OpenAPI 3.1 description |
+
+REST defaults to `view=compact` (allowlisted scalar fields, strings capped at 1,000 characters). Use `fields=id,title,status` where those fields are allowed. `view=full` explicitly requests the redacted upstream response; it cannot be combined with `fields`. The snapshot is compact only and reports counts for the **returned page**, never project-wide totals. Unknown query parameters and duplicate keys are rejected. List endpoints accept limit 1–50 and offset 0–100,000. Upstream pagination semantics remain unverified. Compact projections may fail closed on unknown upstream response shapes. Full responses may contain sensitive data even after redaction.
+
+The OpenAPI document contains supported parameters and operation IDs; provide credentials through your client's secret store. The API does not support writes or arbitrary upstream proxying. REST calls avoid MCP tool discovery overhead, but actual model-token savings depend primarily on returned data and client behavior; no measured savings are claimed.
+
+## Connect an MCP client (optional)
+
+Set the Worker variable `ENABLE_MCP=false` to disable the MCP endpoint without affecting REST. MCP retains its existing full redacted result semantics for compatibility; use REST for compact projections. No OAuth-only clients are supported yet.
 
 Use the **Streamable HTTP** transport and your actual endpoint. Clients must support sending an Authorization header:
 
@@ -79,7 +114,7 @@ This is an illustrative configuration; client-specific syntax varies. Use a clie
 
 ### Verify access
 
-An unauthenticated request to a configured endpoint should return HTTP 401. A deployment without valid configuration returns 503; requests carrying a browser Origin header return 403. Use the MCP Inspector or a compatible client to initialize, discover tools, and call `list_projects`. Test a known issue in the configured project, compare its comments/runs/usage with the source system, and verify a foreign project issue is refused. Do not publish raw response logs.
+An unauthenticated request to a configured REST or MCP endpoint should return HTTP 401. A deployment without valid configuration returns 503; requests carrying a browser Origin header return 403. Use the MCP Inspector or a compatible client to initialize, discover tools, and call `list_projects`. Test a known issue in the configured project, compare its comments/runs/usage with the source system, and verify a foreign project issue is refused. Do not publish raw response logs.
 
 ## Tools
 
@@ -129,10 +164,11 @@ See [SECURITY.md](SECURITY.md) for reporting and deployment boundaries.
 
 ## Development status
 
-- [x] Read-only REST adapter and MCP tool registration
+- [x] Read-only REST routes, OpenAPI schema, compact views and page snapshots
+- [x] Optional MCP compatibility using the same core
 - [x] Cloudflare deploy template and secret discovery metadata
 - [x] Mock-based tests for authorization, scope and bounded responses
-- [x] Successful Wrangler dry-run bundle in CI
+- [ ] Verify v0.2.0 CI and live API/transport interoperability
 - [ ] Committed dependency lockfile and reproducible install
 - [ ] Live API, pagination and thread validation
 - [ ] End-to-end deployed Worker / client interoperability tests

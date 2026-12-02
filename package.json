@@ -1,6 +1,6 @@
 {
   "name": "multica-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -32,8 +32,9 @@
         "description": "Full UUID of the single project to allow."
       },
       "MCP_ACCESS_TOKEN": {
-        "description": "Generate a separate random 64-character hexadecimal secret with `openssl rand -hex 32`."
+        "description": "Shared gateway client bearer secret for REST and MCP. Generate with openssl rand -hex 32."
       }
     }
-  }
+  },
+  "description": "API-first read-only Multica gateway with optional MCP transport"
 }
