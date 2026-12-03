@@ -155,6 +155,8 @@ OAuth stays off unless explicitly enabled. The public discovery endpoint /.well-
 
 In ChatGPT Plugins, if your account/workspace offers Add custom MCP server, enter the /mcp/oauth URL, choose OAuth and the provider-supported client registration mode; copy the actual callback URI displayed by ChatGPT to the provider configuration. Install/test the resulting plugin, then verify list_issues with compact TSV, full comments on demand, and fetch_resource. Personal plugin creation does not guarantee remote MCP connection eligibility. See [OpenAI connection requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) and [OAuth integration](https://developers.openai.com/plugins/build/auth). If the connection option is absent, do not weaken authentication. A single-owner ChatGPT connection has passed real project, issue-list and empty active-task reads. Follow the [step-by-step Auth0 and ChatGPT runbook](docs/chatgpt-integration.md); this is not a guarantee of eligibility or interoperability for every account.
 
+**Gemini Web:** A single-owner Gemini custom Connected App connection was reported successful on 2026-12-03 using the existing `/mcp/oauth` endpoint and Auth0. See the [Gemini Web + Auth0 integration guide](docs/gemini-integration.md) for callback registration, tool smoke tests and remaining qualification gaps. This is not a claim of full tool, refresh or revocation certification.
+
 ### Configuration diagnostics
 
 If the gateway returns `503 service_not_configured`, query:
