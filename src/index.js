@@ -7,6 +7,11 @@ import { referencePattern } from "./delivery.js";
 import { OAUTH_PATH, METADATA_PATH, READ_SCOPE, oauthGuard, oauthMetadata } from "./oauth.js";
 
 const descriptions={
+  get_project:"Read get project for configured project.",
+  get_project_progress:"Read get project progress for configured project.",
+  get_project_activity:"Read get project activity for configured project.",
+  get_project_members:"Read get project members for configured project.",
+  get_project_resources:"Read get project resources for configured project.",
   list_projects:"List the configured project only.",
   list_issues:"List issues in the configured project; pagination completeness is not guaranteed.",
   get_issue:"Read an issue by full UUID.",
@@ -23,6 +28,7 @@ function serverFor(env,oauth=false){
   const request=async path=>{const r=await handleRest(new Request("https://gateway.internal"+path,{headers:{Authorization:"Bearer "+env.MCP_ACCESS_TOKEN}}),env);return {isError:!r.ok,content:[{type:"text",text:await r.text()}]};};
   for(const name of Object.keys(operations)){
     const inputSchema=name==="list_projects"?z.object(opts).strict():
+      name.startsWith("get_project")?z.object({project_id:z.string().uuid(),...opts}).strict():
       name==="list_issues"?z.object({limit:z.number().int().min(1).max(50).optional(),offset:z.number().int().min(0).max(100000).optional(),...opts}).strict():
       z.object({issue_id:z.string().uuid(),...opts}).strict();
     server.registerTool(name,{
@@ -30,9 +36,9 @@ function serverFor(env,oauth=false){
       inputSchema,...authMeta,annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true,idempotentHint:true}
     },async args=>{
       try {
-        const {view,format,delivery,fields,issue_id,limit,offset}=args;
+        const {view,format,delivery,fields,issue_id,project_id,limit,offset}=args;
         if(!oauth&&view===undefined&&format===undefined&&delivery===undefined&&fields===undefined)return {content:[{type:"text",text:JSON.stringify(await execute(name,args,env))}]};
-        const path=name==="list_projects"?"/projects":name==="list_issues"?"/issues":"/issues/"+issue_id+({get_issue:"",get_issue_comments:"/comments",get_issue_runs:"/runs",get_issue_usage:"/usage",get_active_task:"/active-task"}[name]);
+        const path=name.startsWith("get_project")?"/projects/"+project_id+({get_project:"",get_project_progress:"/progress",get_project_activity:"/activity",get_project_members:"/members",get_project_resources:"/resources"}[name]):name==="list_projects"?"/projects":name==="list_issues"?"/issues":"/issues/"+issue_id+({get_issue:"",get_issue_comments:"/comments",get_issue_runs:"/runs",get_issue_usage:"/usage",get_active_task:"/active-task"}[name]);
         const q=new URLSearchParams({view:view??(oauth||fields!==undefined?"compact":"full")});
         for(const [k,v] of Object.entries({format,delivery,fields,limit,offset}))if(v!==undefined)q.set(k,String(v));
         return await request("/api/v1"+path+"?"+q);
