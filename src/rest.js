@@ -9,6 +9,12 @@ export const routes = Object.freeze([
   {path:"/issues/{issue_id}/comments", operation:"get_issue_comments", fields:["id","body","content","created_at","createdAt","updated_at","parent_id","parentId"]},
   {path:"/issues/{issue_id}/runs", operation:"get_issue_runs", fields:["id","status","state","model","provider","started_at","finished_at","created_at","updated_at","exit_code"]},
   {path:"/issues/{issue_id}/usage", operation:"get_issue_usage", fields:["id","model","provider","input_tokens","output_tokens","cache_read_tokens","thinking_tokens","cost_usd_ticks","uncosted_input_tokens","uncosted_output_tokens"]},
+  {path:"/issues/{issue_id}/metadata", operation:"get_issue_metadata", fields:["id","issue_id","name","title","status","state","type","created_at","updated_at","url"]},
+  {path:"/issues/{issue_id}/environments", operation:"get_issue_environments", fields:["id","issue_id","name","title","status","state","type","created_at","updated_at","url"]},
+  {path:"/issues/{issue_id}/pull-requests", operation:"get_issue_pull_requests", fields:["id","issue_id","name","title","status","state","type","created_at","updated_at","url"]},
+  {path:"/issues/{issue_id}/duplicates", operation:"get_issue_duplicates", fields:["id","issue_id","name","title","status","state","type","created_at","updated_at","url"]},
+  {path:"/issues/{issue_id}/pinned-comments", operation:"get_issue_pinned_comments", fields:["id","issue_id","name","title","status","state","type","created_at","updated_at","url"]},
+  {path:"/issues/{issue_id}/subscribers", operation:"get_issue_subscribers", fields:["id","issue_id","name","title","status","state","type","created_at","updated_at","url"]},
   {path:"/issues/{issue_id}/active-task", operation:"get_active_task", fields:["id","status","state","model","provider","started_at","updated_at"]}
 ]);
 
@@ -81,7 +87,7 @@ function compact(data,route,fields) {
     if(!Array.isArray(data.tasks))throw Error("unsupported_compact_shape");
     return data.tasks.map(x=>selectRecord(x,fields));
   }
-  const keys={get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
+  const keys={get_issue_metadata:["metadata","items","data"],get_issue_environments:["environments","items","data"],get_issue_pull_requests:["pull_requests","items","data"],get_issue_duplicates:["duplicates","items","data"],get_issue_pinned_comments:["pinned_comments","items","data"],get_issue_subscribers:["subscribers","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
   for(const key of keys) {
     if(!Object.hasOwn(data,key))continue;
     const value=data[key];
