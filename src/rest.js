@@ -143,7 +143,7 @@ export async function handleRest(request,env,fetcher=workerFetch) {
   const path=url.pathname.slice(prefix.length);
   let match, route;
   for(const candidate of routes) {
-    const pattern="^"+candidate.path.replace("{issue_id}","([^/]+)").replace("{project_id}","([^/]+)")+"$";
+    const pattern="^"+candidate.path.replace("{issue_id}","([^/]+)").replace("{project_id}","([^/]+)").replace("{project_id}","([^/]+)")+"$";
     const m=path.match(new RegExp(pattern));
     if(m){match=m;route=candidate;break;}
   }
