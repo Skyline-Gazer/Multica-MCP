@@ -13,6 +13,12 @@ const descriptions={
   get_issue_comments:"Read issue comments as returned by upstream; thread completeness is unverified.",
   get_issue_runs:"Read issue run history.",
   get_issue_usage:"Read usage counters; unpriced counters do not establish zero cost.",
+  get_issue_metadata:"Read metadata for a scoped issue.",
+  get_issue_environments:"Read environments for a scoped issue.",
+  get_issue_pull_requests:"Read pull requests for a scoped issue.",
+  get_issue_duplicates:"Read duplicates for a scoped issue.",
+  get_issue_pinned_comments:"Read pinned comments for a scoped issue.",
+  get_issue_subscribers:"Read subscribers for a scoped issue.",
   get_active_task:"Read active task for an issue."
 };
 const safeError=/^(Multica API HTTP \d+|Adapter not configured|Issue outside allowed project or unsupported shape|Unexpected issue project or response shape; refusing data|Unsupported upstream list shape; qualification required|Upstream response exceeds 512 KiB; use narrower query|Expected full issue UUID|Invalid pagination|Invalid upstream JSON|Missing upstream body)$/;
@@ -32,7 +38,7 @@ function serverFor(env,oauth=false){
       try {
         const {view,format,delivery,fields,issue_id,limit,offset}=args;
         if(!oauth&&view===undefined&&format===undefined&&delivery===undefined&&fields===undefined)return {content:[{type:"text",text:JSON.stringify(await execute(name,args,env))}]};
-        const path=name==="list_projects"?"/projects":name==="list_issues"?"/issues":"/issues/"+issue_id+({get_issue:"",get_issue_comments:"/comments",get_issue_runs:"/runs",get_issue_usage:"/usage",get_active_task:"/active-task"}[name]);
+        const path=name==="list_projects"?"/projects":name==="list_issues"?"/issues":"/issues/"+issue_id+({get_issue:"",get_issue_comments:"/comments",get_issue_metadata:"/metadata",get_issue_environments:"/environments",get_issue_pull_requests:"/pull-requests",get_issue_duplicates:"/duplicates",get_issue_pinned_comments:"/pinned-comments",get_issue_subscribers:"/subscribers",get_issue_runs:"/runs",get_issue_usage:"/usage",get_active_task:"/active-task"}[name]);
         const q=new URLSearchParams({view:view??(oauth||fields!==undefined?"compact":"full")});
         for(const [k,v] of Object.entries({format,delivery,fields,limit,offset}))if(v!==undefined)q.set(k,String(v));
         return await request("/api/v1"+path+"?"+q);
