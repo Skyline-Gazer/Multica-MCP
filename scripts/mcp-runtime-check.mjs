@@ -89,6 +89,11 @@ try{
   assert.match(report,/review evidence/);assert.ok(report.includes("x".repeat(1100)));
   const project=JSON.parse(await call("get_project",{project_id:P,view:"compact"}));
   assert.equal(project.data.id,P);
+  // All four project collections must accept the upstream {items:[...]} envelope in default compact mode.
+  for(const operation of ["get_project_progress","get_project_activity","get_project_members","get_project_resources"]){
+   const observed=JSON.parse(await call(operation,{project_id:P}));
+   assert.deepEqual(observed.data,[{id:P,name:"Fixture"}],operation+" compact envelope");
+  }
   const resources=JSON.parse(await call("get_project_resources",{project_id:P,view:"full"}));
   assert.equal(resources.data.items[0].name,"Fixture");
   const idle=JSON.parse(await call("get_active_task",{issue_id:I,view:"compact"}));
