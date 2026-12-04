@@ -31,6 +31,7 @@ const handler=async request=>{
  if(u.pathname==="/api/issues")return json({issues:[issue]});
  if(u.pathname==="/api/issues/"+I)return json(issue);
  if(u.pathname==="/api/issues/"+I+"/comments")return json({comments:[{id:I,content:"review evidence\n"+"x".repeat(1100)}]});
+ if(["metadata","environments","pull-requests","duplicates","pinned-comments","subscribers"].some(k=>u.pathname==="/api/issues/"+I+"/"+k))return json({items:[{id:I,name:"Fixture"}]});
  if(u.pathname==="/api/issues/"+I+"/active-task")return json({tasks:[]});
  return new Reply("unexpected",{status:404});
 };
@@ -73,7 +74,7 @@ try{
   assert.equal(init.serverInfo.name,"multica-mcp");
   const version=init.protocolVersion;
   const listing=await result(await rpc(path,bearer,"tools/list",{},version));
-  assert.deepEqual(listing.tools.map(x=>x.name).sort(),["fetch_resource","get_active_task","get_issue","get_issue_comments","get_issue_runs","get_issue_usage","list_issues","list_projects"].sort());
+  assert.deepEqual(listing.tools.map(x=>x.name).sort(),["fetch_resource","get_active_task","get_issue_metadata","get_issue_environments","get_issue_pull_requests","get_issue_duplicates","get_issue_pinned_comments","get_issue_subscribers","get_issue","get_issue_comments","get_issue_runs","get_issue_usage","list_issues","list_projects"].sort());
   for(const t of listing.tools){assert.equal(t.annotations.readOnlyHint,true);assert.equal(t.annotations.destructiveHint,false);}
   if(path.endsWith("/oauth"))for(const t of listing.tools)assert.deepEqual(t._meta?.securitySchemes,[{type:"oauth2",scopes:["multica:read"]}]);
   const call=async(name,args)=>{const v=await result(await rpc(path,bearer,"tools/call",{name,arguments:args},version));assert.ok(!v.isError,JSON.stringify(v).slice(0,500));return v.content[0].text;};
@@ -85,6 +86,8 @@ try{
   assert.equal(upstream,before);assert.equal(ref.summary.observation,"NOT_FETCHED");
   const report=await call("fetch_resource",{url:ref.resource.url});
   assert.match(report,/review evidence/);assert.ok(report.includes("x".repeat(1100)));
+  const metadata=JSON.parse(await call("get_issue_metadata",{issue_id:I,view:"compact"}));
+  assert.equal(metadata.data[0].name,"Fixture");
   const idle=JSON.parse(await call("get_active_task",{issue_id:I,view:"compact"}));
   assert.deepEqual(idle.data,[]);
   console.log("MCP_TRANSPORT_PASS "+path+" protocol="+version);
