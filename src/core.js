@@ -9,6 +9,19 @@ export const operations = Object.freeze({
   get_issue_comments: "/comments",
   get_issue_runs: "/task-runs",
   get_issue_usage: "/usage",
+  get_agent: "/api/agents/{id}",
+  get_agent_tasks: "/api/agents/{id}/tasks",
+  get_agent_skills: "/api/agents/{id}/skills",
+  get_agent_mcp_servers: "/api/agents/{id}/mcp-servers",
+  get_agent_labels: "/api/agents/{id}/labels",
+  get_skill: "/api/skills/{id}",
+  get_skill_files: "/api/skills/{id}/files",
+  get_skill_versions: "/api/skills/{id}/versions",
+  get_skill_labels: "/api/skills/{id}/labels",
+  get_workflow: "/api/issue-workflows/{id}",
+  get_squad: "/api/squads/{id}",
+  get_squad_members: "/api/squads/{id}/members",
+  get_squad_briefs: "/api/squads/{id}/briefs",
   get_active_task: "/active-task",
 });
 export const isId = id => typeof id === "string" && UUID.test(id);
@@ -117,7 +130,11 @@ export async function execute(name, args, env, fetcher=workerFetch) {
   const checkProject=p=>typeof p==="string" && p.toLowerCase()===project;
   const get=(path,params)=>readUpstream(env,fetcher,path,params);
   let data;
-  if(name==="list_projects") {
+  if(["get_agent","get_agent_tasks","get_agent_skills","get_agent_mcp_servers","get_agent_labels","get_skill","get_skill_files","get_skill_versions","get_skill_labels","get_workflow","get_squad","get_squad_members","get_squad_briefs"].includes(name)) {
+    const id=args.resource_id;
+    if(!isId(id))fail("Expected full resource UUID");
+    data=await get(operations[name].replace("{id}",id));
+  } else if(name==="list_projects") {
     data=rows(await get("/api/projects"),"projects").filter(p=>checkProject(p?.id));
   } else if(name==="list_issues") {
     const limit=args.limit??30,offset=args.offset??0;
