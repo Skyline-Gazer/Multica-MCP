@@ -86,7 +86,7 @@ function compact(data,route,fields) {
     if(!Array.isArray(data.tasks))throw Error("unsupported_compact_shape");
     return data.tasks.map(x=>selectRecord(x,fields));
   }
-  const keys={get_project_progress:["progress","data"],get_project_activity:["activity","items","data"],get_project_members:["members","items","data"],get_project_resources:["resources","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
+  const keys={get_project_progress:["progress","items","data"],get_project_activity:["activity","items","data"],get_project_members:["members","items","data"],get_project_resources:["resources","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
   for(const key of keys) {
     if(!Object.hasOwn(data,key))continue;
     const value=data[key];
