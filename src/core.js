@@ -9,6 +9,12 @@ export const operations = Object.freeze({
   get_issue_comments: "/comments",
   get_issue_runs: "/task-runs",
   get_issue_usage: "/usage",
+  list_agents: "/api/agents",
+  list_skills: "/api/skills",
+  list_workflows: "/api/issue-workflows",
+  list_runtimes: "/api/runtimes",
+  list_squads: "/api/squads",
+  list_issue_statuses: "/api/issue-statuses",
   get_active_task: "/active-task",
 });
 export const isId = id => typeof id === "string" && UUID.test(id);
@@ -117,7 +123,14 @@ export async function execute(name, args, env, fetcher=workerFetch) {
   const checkProject=p=>typeof p==="string" && p.toLowerCase()===project;
   const get=(path,params)=>readUpstream(env,fetcher,path,params);
   let data;
-  if(name==="list_projects") {
+  if(["list_agents","list_skills","list_workflows","list_runtimes","list_squads","list_issue_statuses"].includes(name)) {
+    const limit=args.limit??30,offset=args.offset??0;
+    if(!Number.isInteger(limit)||limit<1||limit>50||!Number.isInteger(offset)||offset<0||offset>100000)fail("Invalid pagination");
+    const key={list_agents:"agents",list_skills:"skills",list_workflows:"workflows",list_runtimes:"runtimes",list_squads:"squads",list_issue_statuses:"statuses"}[name];
+    const raw=await get(operations[name],{limit,offset});
+    const items=rows(raw,key);
+    data={items,limit,offset,returned:items.length,pagination:"upstream completeness unverified",scope:"configured workspace; not project-specific"};
+  } else if(name==="list_projects") {
     data=rows(await get("/api/projects"),"projects").filter(p=>checkProject(p?.id));
   } else if(name==="list_issues") {
     const limit=args.limit??30,offset=args.offset??0;
