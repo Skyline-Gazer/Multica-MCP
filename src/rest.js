@@ -2,6 +2,19 @@ import { authorized, configured, configurationDiagnostics, validClientSecret, ex
 import { formats, deliveries, issueReference, readReference, serialize, contentTypes, byteLength, MAX_BYTES, TTL_SECONDS } from "./delivery.js";
 
 export const routes = Object.freeze([
+  {path:"/agents/{resource_id}", operation:"get_agent", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/agents/{resource_id}/tasks", operation:"get_agent_tasks", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/agents/{resource_id}/skills", operation:"get_agent_skills", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/agents/{resource_id}/mcp-servers", operation:"get_agent_mcp_servers", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/agents/{resource_id}/labels", operation:"get_agent_labels", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/skills/{resource_id}", operation:"get_skill", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/skills/{resource_id}/files", operation:"get_skill_files", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/skills/{resource_id}/versions", operation:"get_skill_versions", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/skills/{resource_id}/labels", operation:"get_skill_labels", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/issue-workflows/{resource_id}", operation:"get_workflow", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/squads/{resource_id}", operation:"get_squad", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/squads/{resource_id}/members", operation:"get_squad_members", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/squads/{resource_id}/briefs", operation:"get_squad_briefs", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
   {path:"/projects", operation:"list_projects", fields:["id","title","name","status"]},
   {path:"/issues", operation:"list_issues", list:true, fields:["id","identifier","title","status","state","priority","updated_at","updatedAt"]},
   {path:"/project-snapshot", operation:"list_issues", list:true, snapshot:true, fields:["id","identifier","title","status","state","priority","updated_at","updatedAt"]},
@@ -96,6 +109,7 @@ export function openapi() {
   const paths={};
   for(const route of routes) {
     const parameters=[{name:"format",in:"query",schema:{type:"string",enum:formats,default:"json"}},{name:"delivery",in:"query",description:"Inline data or authenticated short-lived live query reference (no upstream read until redeemed).",schema:{type:"string",enum:deliveries,default:"inline"}}];
+    if(route.path.includes("{resource_id}"))parameters.push({name:"resource_id",in:"path",required:true,schema:{type:"string",format:"uuid"}});
     if(route.path.includes("{issue_id}"))parameters.push({name:"issue_id",in:"path",required:true,schema:{type:"string",format:"uuid"}});
     parameters.push({name:"view",in:"query",schema:{type:"string",enum:route.snapshot?["compact"]:["compact","full"],default:"compact"}},{name:"fields",in:"query",description:"Comma-separated compact scalar fields: "+route.fields.join(", ")+". Not valid with full view.",schema:{type:"string"}});
     if(route.list)parameters.push({name:"limit",in:"query",schema:{type:"integer",minimum:1,maximum:50,default:30}},{name:"offset",in:"query",schema:{type:"integer",minimum:0,maximum:100000,default:0}});
@@ -137,7 +151,7 @@ export async function handleRest(request,env,fetcher=workerFetch) {
   const path=url.pathname.slice(prefix.length);
   let match, route;
   for(const candidate of routes) {
-    const pattern="^"+candidate.path.replace("{issue_id}","([^/]+)")+"$";
+    const pattern="^"+candidate.path.replace("{issue_id}","([^/]+)").replace("{resource_id}","([^/]+)")+"$";
     const m=path.match(new RegExp(pattern));
     if(m){match=m;route=candidate;break;}
   }
@@ -146,7 +160,7 @@ export async function handleRest(request,env,fetcher=workerFetch) {
   try {parsed=parseQuery(url,route);} catch(e){return error(e.message==="invalid_fields"?"invalid_fields":"invalid_query",400);}
   if(match[1]) {
     if(!isId(match[1]))return error("invalid_issue_id",400);
-    parsed.args.issue_id=match[1];
+    parsed.args[route.path.includes("{resource_id}")?"resource_id":"issue_id"]=match[1];
   }
   try {
     if(parsed.delivery==="reference"){
