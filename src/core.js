@@ -9,6 +9,11 @@ export const operations = Object.freeze({
   get_issue_comments: "/comments",
   get_issue_runs: "/task-runs",
   get_issue_usage: "/usage",
+  get_project: "",
+  get_project_progress: "/progress",
+  get_project_activity: "/activity",
+  get_project_members: "/members",
+  get_project_resources: "/resources",
   get_active_task: "/active-task",
 });
 export const isId = id => typeof id === "string" && UUID.test(id);
@@ -117,7 +122,15 @@ export async function execute(name, args, env, fetcher=workerFetch) {
   const checkProject=p=>typeof p==="string" && p.toLowerCase()===project;
   const get=(path,params)=>readUpstream(env,fetcher,path,params);
   let data;
-  if(name==="list_projects") {
+  if(name.startsWith("get_project")) {
+    const id=args.project_id;
+    if(!isId(id)||!checkProject(id))fail("Project outside configured scope");
+    data=await get("/api/projects/"+project+operations[name]);
+    if(name==="get_project") {
+      const record=data?.project??data;
+      if(!checkProject(record?.id))fail("Project outside configured scope");
+    }
+  } else if(name==="list_projects") {
     data=rows(await get("/api/projects"),"projects").filter(p=>checkProject(p?.id));
   } else if(name==="list_issues") {
     const limit=args.limit??30,offset=args.offset??0;
