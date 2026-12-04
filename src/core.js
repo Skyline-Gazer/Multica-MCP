@@ -9,6 +9,12 @@ export const operations = Object.freeze({
   get_issue_comments: "/comments",
   get_issue_runs: "/task-runs",
   get_issue_usage: "/usage",
+  get_issue_metadata: "/metadata",
+  get_issue_environments: "/environments",
+  get_issue_pull_requests: "/pull-requests",
+  get_issue_duplicates: "/duplicates",
+  get_issue_pinned_comments: "/pinned-comments",
+  get_issue_subscribers: "/subscribers",
   get_active_task: "/active-task",
 });
 export const isId = id => typeof id === "string" && UUID.test(id);
