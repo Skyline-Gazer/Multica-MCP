@@ -27,6 +27,7 @@ const handler=async request=>{
  assert.equal(request.headers.get("x-workspace-slug"),"example-team");
  upstream++;
  const issue={id:I,project_id:P,identifier:"DEMO-1",title:"Fixture",status:"todo",description:"full-only evidence"};
+ if(["/api/agents/"+I,"/api/agents/"+I+"/tasks","/api/agents/"+I+"/skills","/api/agents/"+I+"/mcp-servers","/api/agents/"+I+"/labels","/api/skills/"+I,"/api/skills/"+I+"/files","/api/skills/"+I+"/versions","/api/skills/"+I+"/labels","/api/issue-workflows/"+I,"/api/squads/"+I,"/api/squads/"+I+"/members","/api/squads/"+I+"/briefs"].includes(u.pathname))return json({id:I,name:"Fixture"});
  if(u.pathname==="/api/projects")return json({projects:[{id:P,title:"Fixture project"}]});
  if(u.pathname==="/api/issues")return json({issues:[issue]});
  if(u.pathname==="/api/issues/"+I)return json(issue);
@@ -73,7 +74,7 @@ try{
   assert.equal(init.serverInfo.name,"multica-mcp");
   const version=init.protocolVersion;
   const listing=await result(await rpc(path,bearer,"tools/list",{},version));
-  assert.deepEqual(listing.tools.map(x=>x.name).sort(),["fetch_resource","get_active_task","get_issue","get_issue_comments","get_issue_runs","get_issue_usage","list_issues","list_projects"].sort());
+  assert.deepEqual(listing.tools.map(x=>x.name).sort(),["fetch_resource","get_agent","get_agent_tasks","get_agent_skills","get_agent_mcp_servers","get_agent_labels","get_skill","get_skill_files","get_skill_versions","get_skill_labels","get_workflow","get_squad","get_squad_members","get_squad_briefs","get_active_task","get_issue","get_issue_comments","get_issue_runs","get_issue_usage","list_issues","list_projects"].sort());
   for(const t of listing.tools){assert.equal(t.annotations.readOnlyHint,true);assert.equal(t.annotations.destructiveHint,false);}
   if(path.endsWith("/oauth"))for(const t of listing.tools)assert.deepEqual(t._meta?.securitySchemes,[{type:"oauth2",scopes:["multica:read"]}]);
   const call=async(name,args)=>{const v=await result(await rpc(path,bearer,"tools/call",{name,arguments:args},version));assert.ok(!v.isError,JSON.stringify(v).slice(0,500));return v.content[0].text;};
@@ -85,6 +86,8 @@ try{
   assert.equal(upstream,before);assert.equal(ref.summary.observation,"NOT_FETCHED");
   const report=await call("fetch_resource",{url:ref.resource.url});
   assert.match(report,/review evidence/);assert.ok(report.includes("x".repeat(1100)));
+  const agent=JSON.parse(await call("get_agent",{resource_id:I,view:"compact"}));
+  assert.equal(agent.data.id,I);
   const idle=JSON.parse(await call("get_active_task",{issue_id:I,view:"compact"}));
   assert.deepEqual(idle.data,[]);
   console.log("MCP_TRANSPORT_PASS "+path+" protocol="+version);
