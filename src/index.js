@@ -7,6 +7,19 @@ import { referencePattern } from "./delivery.js";
 import { OAUTH_PATH, METADATA_PATH, READ_SCOPE, oauthGuard, oauthMetadata } from "./oauth.js";
 
 const descriptions={
+  get_agent:"Read get agent from configured workspace.",
+  get_agent_tasks:"Read get agent tasks from configured workspace.",
+  get_agent_skills:"Read get agent skills from configured workspace.",
+  get_agent_mcp_servers:"Read get agent mcp servers from configured workspace.",
+  get_agent_labels:"Read get agent labels from configured workspace.",
+  get_skill:"Read get skill from configured workspace.",
+  get_skill_files:"Read get skill files from configured workspace.",
+  get_skill_versions:"Read get skill versions from configured workspace.",
+  get_skill_labels:"Read get skill labels from configured workspace.",
+  get_workflow:"Read get workflow from configured workspace.",
+  get_squad:"Read get squad from configured workspace.",
+  get_squad_members:"Read get squad members from configured workspace.",
+  get_squad_briefs:"Read get squad briefs from configured workspace.",
   list_projects:"List the configured project only.",
   list_issues:"List issues in the configured project; pagination completeness is not guaranteed.",
   get_issue:"Read an issue by full UUID.",
@@ -23,6 +36,7 @@ function serverFor(env,oauth=false){
   const request=async path=>{const r=await handleRest(new Request("https://gateway.internal"+path,{headers:{Authorization:"Bearer "+env.MCP_ACCESS_TOKEN}}),env);return {isError:!r.ok,content:[{type:"text",text:await r.text()}]};};
   for(const name of Object.keys(operations)){
     const inputSchema=name==="list_projects"?z.object(opts).strict():
+      name.startsWith("get_agent")||name.startsWith("get_skill")||name==="get_workflow"||name.startsWith("get_squad")?z.object({resource_id:z.string().uuid(),...opts}).strict():
       name==="list_issues"?z.object({limit:z.number().int().min(1).max(50).optional(),offset:z.number().int().min(0).max(100000).optional(),...opts}).strict():
       z.object({issue_id:z.string().uuid(),...opts}).strict();
     server.registerTool(name,{
@@ -30,9 +44,10 @@ function serverFor(env,oauth=false){
       inputSchema,...authMeta,annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true,idempotentHint:true}
     },async args=>{
       try {
-        const {view,format,delivery,fields,issue_id,limit,offset}=args;
+        const {view,format,delivery,fields,issue_id,resource_id,limit,offset}=args;
         if(!oauth&&view===undefined&&format===undefined&&delivery===undefined&&fields===undefined)return {content:[{type:"text",text:JSON.stringify(await execute(name,args,env))}]};
-        const path=name==="list_projects"?"/projects":name==="list_issues"?"/issues":"/issues/"+issue_id+({get_issue:"",get_issue_comments:"/comments",get_issue_runs:"/runs",get_issue_usage:"/usage",get_active_task:"/active-task"}[name]);
+        const detailPaths={"get_agent":"/agents/{id}","get_agent_tasks":"/agents/{id}/tasks","get_agent_skills":"/agents/{id}/skills","get_agent_mcp_servers":"/agents/{id}/mcp-servers","get_agent_labels":"/agents/{id}/labels","get_skill":"/skills/{id}","get_skill_files":"/skills/{id}/files","get_skill_versions":"/skills/{id}/versions","get_skill_labels":"/skills/{id}/labels","get_workflow":"/issue-workflows/{id}","get_squad":"/squads/{id}","get_squad_members":"/squads/{id}/members","get_squad_briefs":"/squads/{id}/briefs"};
+        const path=detailPaths[name]?detailPaths[name].replace("{id}",resource_id):name==="list_projects"?"/projects":name==="list_issues"?"/issues":"/issues/"+issue_id+({get_issue:"",get_issue_comments:"/comments",get_issue_runs:"/runs",get_issue_usage:"/usage",get_active_task:"/active-task"}[name]);
         const q=new URLSearchParams({view:view??(oauth||fields!==undefined?"compact":"full")});
         for(const [k,v] of Object.entries({format,delivery,fields,limit,offset}))if(v!==undefined)q.set(k,String(v));
         return await request("/api/v1"+path+"?"+q);
