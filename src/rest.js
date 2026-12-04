@@ -94,7 +94,7 @@ function compact(data,route,fields) {
     if(!Array.isArray(data.tasks))throw Error("unsupported_compact_shape");
     return data.tasks.map(x=>selectRecord(x,fields));
   }
-  const keys={get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
+  const keys={get_squad_briefs:["briefs","items","data"],get_agent_tasks:["tasks","items","data"],get_agent_skills:["skills","items","data"],get_skill_files:["files","items","data"],get_skill_versions:["versions","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
   for(const key of keys) {
     if(!Object.hasOwn(data,key))continue;
     const value=data[key];
@@ -159,7 +159,7 @@ export async function handleRest(request,env,fetcher=workerFetch) {
   let parsed;
   try {parsed=parseQuery(url,route);} catch(e){return error(e.message==="invalid_fields"?"invalid_fields":"invalid_query",400);}
   if(match[1]) {
-    if(!isId(match[1]))return error("invalid_resource_id",400);
+    if(!isId(match[1]))return error(route.path.includes("{issue_id}")?"invalid_issue_id":"invalid_resource_id",400);
     parsed.args[route.path.includes("{resource_id}")?"resource_id":"issue_id"]=match[1];
   }
   try {
