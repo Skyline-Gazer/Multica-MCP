@@ -159,7 +159,7 @@ export async function handleRest(request,env,fetcher=workerFetch) {
   let parsed;
   try {parsed=parseQuery(url,route);} catch(e){return error(e.message==="invalid_fields"?"invalid_fields":"invalid_query",400);}
   if(match[1]) {
-    if(!isId(match[1]))return error("invalid_issue_id",400);
+    if(!isId(match[1]))return error("invalid_resource_id",400);
     parsed.args[route.path.includes("{resource_id}")?"resource_id":"issue_id"]=match[1];
   }
   try {
