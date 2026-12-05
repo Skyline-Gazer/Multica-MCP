@@ -103,6 +103,16 @@ function scalarRecord(record) {
   if(!Object.keys(selected).length)throw Error("unsupported_compact_shape");
   return selected;
 }
+function progressPreview(record,fields,explicit) {
+  if(explicit)return selectRecord(record,fields);
+  let preview={};
+  try{preview=scalarRecord(record);}catch{}
+  for(const key of ["segments","trend"]) {
+    const value=record?.[key];
+    if(Array.isArray(value))preview[key]=value.map(item=>{try{return scalarRecord(item);}catch{return {};}});
+  }
+  return preview;
+}
 function compact(data,route,fields,explicit=false) {
   if(data===null)return null;
   if(route.list) {
@@ -145,13 +155,10 @@ function compact(data,route,fields,explicit=false) {
   }
   if(route.operation==="get_project_progress"){
     const value=data?.progress??data;
-    if(Array.isArray(value))return value.map(record=>selectRecord(record,fields));
-    if(Array.isArray(data?.items))return data.items.map(record=>selectRecord(record,fields));
-    if(Array.isArray(data?.data))return data.data.map(record=>selectRecord(record,fields));
-    if(explicit)return selectRecord(value,fields);
-    let preview={};try{preview=scalarRecord(value);}catch{}
-    for(const key of ["segments","trend"])if(value?.[key]!==undefined)preview[key]=value[key];
-    return preview;
+    if(Array.isArray(value))return value.map(record=>progressPreview(record,fields,explicit));
+    if(Array.isArray(data?.items))return data.items.map(record=>progressPreview(record,fields,explicit));
+    if(Array.isArray(data?.data))return data.data.map(record=>progressPreview(record,fields,explicit));
+    return progressPreview(value,fields,explicit);
   }
   if(route.operation==="get_squad_briefs"){
     const briefs=data?.briefs??data?.items??data?.data;

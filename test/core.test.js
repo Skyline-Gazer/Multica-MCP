@@ -74,13 +74,14 @@ test("wrapped duplicate relations are project-checked",async()=>{
 test("agent MCP servers are projected and project collections stay scoped",async()=>{
  const r=await execute("get_agent_mcp_servers",{resource_id:I},env,async()=>json({servers:[{id:I,name:"srv",url:"https://mcp.example/MixedCaseToken?token=secret#x",headers:{Authorization:"Bearer x"},custom_args:["--key","v"]}]}));
  assert.deepEqual(Object.keys(r.data.servers[0]).sort(),["id","name","url"]);
- assert.equal(r.data.servers[0].url,"https://mcp.example/[REDACTED]");
+ assert.equal(r.data.servers[0].url,"https://mcp.example");
  const foreign={items:[{id:I,project_id:W,name:"foreign"}]};
  await assert.rejects(execute("get_project_members",{project_id:P},env,async()=>json(foreign)),/Unexpected project record/);
 });
 
 test("wrapped project rows and malformed MCP servers fail closed",async()=>{
  await assert.rejects(execute("get_project_activity",{project_id:P},env,async()=>json({data:[{id:I,project_id:W}]})),/Unexpected project record/);
+ await assert.rejects(execute("get_project_progress",{project_id:P},env,async()=>json({segments:[{project_id:W}]})),/Unexpected project record/);
  await assert.rejects(execute("get_agent_mcp_servers",{resource_id:I},env,async()=>json([null])),/Unsupported upstream MCP server shape/);
 });
 

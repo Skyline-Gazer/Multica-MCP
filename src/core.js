@@ -90,7 +90,7 @@ function safeMcpServer(record) {
     try{
       const url=new URL(out.url);url.username="";url.password="";url.search="";url.hash="";
       const path=url.pathname.split("/").map(segment=>segment===""||/^[a-z0-9-]{1,15}$/.test(segment)?segment:"[REDACTED]").join("/");
-      out.url=url.origin+path;
+      out.url=url.origin;
     }catch{delete out.url;}
   }
   return out;
@@ -190,7 +190,7 @@ export async function execute(name, args, env, fetcher=workerFetch) {
     }
     if(name!=="get_project") {
       const records=[];
-      for(const candidate of [data,data?.items,data?.entries,data?.activity,data?.data,data?.members,data?.resources,data?.progress]) {
+      for(const candidate of [data,data?.items,data?.entries,data?.activity,data?.data,data?.members,data?.resources,data?.progress,data?.segments,data?.trend,data?.progress?.segments,data?.progress?.trend]) {
         if(Array.isArray(candidate))records.push(...candidate);
         else if(candidate&&typeof candidate==="object")records.push(candidate);
       }
