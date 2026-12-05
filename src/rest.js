@@ -13,10 +13,10 @@ export const routes = Object.freeze([
   {path:"/issue-workflows/{resource_id}", operation:"get_workflow", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
   {path:"/squads/{resource_id}", operation:"get_squad", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
   {path:"/squads/{resource_id}/members", operation:"get_squad_members", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
-  {path:"/squads/{resource_id}/briefs", operation:"get_squad_briefs", fields:["member_type","member_id","is_leader","brief","role","name","id","handoff_mode"]},
+  {path:"/squads/{resource_id}/briefs", operation:"get_squad_briefs", fields:["member_type","member_id","is_leader","brief","role","name","id"]},
   {path:"/projects/{project_id}", operation:"get_project", fields:["id","project_id","name","title","status","state","progress","updated_at","created_at"]},
   {path:"/projects/{project_id}/progress", operation:"get_project_progress", fields:["id","project_id","completed","total","completed_count","total_count","scope_count","cancelled_count","percent","percentage","done","in_progress","estimate","estimated_completion","trend","segments","progress","updated_at","created_at"]},
-  {path:"/projects/{project_id}/activity", operation:"get_project_activity", fields:["entries","id","project_id","issue_id","action","actor","actor_id","name","title","type","status","state","created_at","updated_at"]},
+  {path:"/projects/{project_id}/activity", operation:"get_project_activity", fields:["id","project_id","issue_id","action","actor","actor_id","name","title","type","status","state","created_at","updated_at"]},
   {path:"/projects/{project_id}/members", operation:"get_project_members", fields:["id","project_id","name","title","status","state","progress","updated_at","created_at"]},
   {path:"/projects/{project_id}/resources", operation:"get_project_resources", fields:["id","project_id","name","title","status","state","progress","updated_at","created_at"]},
   {path:"/agents", operation:"list_agents", fields:["id","name","status","runtime_id","updated_at"]},
@@ -66,7 +66,8 @@ function parseQuery(url,route) {
   if(!["compact","full"].includes(view))throw Error("invalid_query");
   if(view==="full"&&q.has("fields"))throw Error("invalid_query");
   if(route.snapshot&&view==="full")throw Error("invalid_query");
-  const fields=q.has("fields")?q.get("fields").split(","):route.fields;
+  const fieldsExplicit=q.has("fields");
+  const fields=fieldsExplicit?q.get("fields").split(","):route.fields;
   if(fields.some(f=>!route.fields.includes(f))||new Set(fields).size!==fields.length)throw Error("invalid_fields");
   const args={};
   if(route.list) {
@@ -78,7 +79,7 @@ function parseQuery(url,route) {
   }
   const format=q.get("format")??"json",delivery=q.get("delivery")??"inline";
   if(!formats.includes(format)||!deliveries.includes(delivery))throw Error("invalid_query");
-  return {view,fields,args,format,delivery};
+  return {view,fields,fieldsExplicit,args,format,delivery};
 }
 function selectRecord(record,fields) {
   if(!record||typeof record!=="object"||Array.isArray(record))throw Error("unsupported_compact_shape");
@@ -92,7 +93,7 @@ function selectRecord(record,fields) {
   if(!Object.keys(selected).length)throw Error("unsupported_compact_shape");
   return selected;
 }
-function compact(data,route,fields) {
+function compact(data,route,fields,explicit=false) {
   if(data===null)return null;
   if(route.list) {
     if(!Array.isArray(data?.items))throw Error("unsupported_compact_shape");
@@ -115,11 +116,25 @@ function compact(data,route,fields) {
     if(!Array.isArray(data.tasks))throw Error("unsupported_compact_shape");
     return data.tasks.map(x=>selectRecord(x,fields));
   }
-  // Metadata is an arbitrary scalar map; duplicates carry the original record plus the list.
-  if(route.operation==="get_issue_metadata")return data?.metadata??data;
-  if(route.operation==="get_issue_duplicates")return data;
-  if(route.operation==="get_project_progress") {
-    try{return selectRecord(data,fields);}catch{return data;}
+  // Metadata is an arbitrary scalar map; duplicate/activity/brief envelopes keep their metadata.
+  if(route.operation==="get_issue_metadata"){
+    const map=data?.metadata??data;
+    return explicit?selectRecord(map,fields):map;
+  }
+  if(route.operation==="get_issue_duplicates"){
+    if(!explicit)return data;
+    return {duplicate_of:data?.duplicate_of?selectRecord(data.duplicate_of,fields):null,duplicates:(data?.duplicates??[]).map(x=>selectRecord(x,fields))};
+  }
+  if(route.operation==="get_project_progress")return explicit?selectRecord(data,fields):data;
+  if(route.operation==="get_squad_briefs"){
+    const briefs=data?.briefs??data?.items??data;
+    if(!Array.isArray(briefs))throw Error("unsupported_compact_shape");
+    return {items:briefs.map(x=>selectRecord(x,fields)),handoff_mode:data?.handoff_mode};
+  }
+  if(route.operation==="get_project_activity"){
+    const entries=data?.entries??data?.items??data;
+    if(!Array.isArray(entries))throw Error("unsupported_compact_shape");
+    return {items:entries.map(x=>selectRecord(x,fields)),next_cursor:data?.next_cursor};
   }
   const keys={get_squad_briefs:["briefs","items","data"],get_agent_labels:["labels","items","data"],get_skill_labels:["labels","items","data"],get_agent_skills:["skills","items","data"],get_skill_files:["files","items","data"],get_skill_versions:["versions","items","data"],get_project_progress:["progress","items","data"],get_project_activity:["entries","activity","items","data"],get_project_members:["members","items","data"],get_project_resources:["resources","items","data"],get_issue_metadata:["metadata","items","data"],get_issue_environments:["environments","items","data"],get_issue_pull_requests:["pull_requests","items","data"],get_issue_duplicates:["duplicates","items","data"],get_issue_pinned_comments:["pinned_comments","items","data"],get_issue_subscribers:["subscribers","items","data"],get_issue_timeline:["timeline","entries","items","data"],get_issue_children:["issues","children","items","data"],get_issue_labels:["labels","items","data"],get_issue_wakeups:["wakeups","items","data"],get_issue_system_wakeups:["wakeups","system_wakeups","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"],list_agents:["agents","items","data"],list_skills:["skills","items","data"],list_workflows:["workflows","items","data"],list_runtimes:["runtimes","items","data"],list_squads:["squads","items","data"],list_issue_statuses:["statuses","items","data"]}[route.operation]??[];
   for(const key of keys) {
@@ -202,7 +217,7 @@ export async function handleRest(request,env,fetcher=workerFetch) {
       return response({source:"multica-cloud",view:parsed.view,delivery:"reference",summary:{operation:route.snapshot?"project_snapshot":route.operation,requested:parsed.args,observation:"NOT_FETCHED"},resource:{url:ref.path,format:parsed.format,expires_at:ref.expires_at,expires_in:TTL_SECONDS,semantics:"live_query_on_read",authentication:"bearer_required"}});
     }
     const result=await execute(route.operation,parsed.args,env,fetcher);
-    const data=parsed.view==="full"?result.data:compact(result.data,route,parsed.fields);
+    const data=parsed.view==="full"?result.data:compact(result.data,route,parsed.fields,parsed.fieldsExplicit);
     const body={...result,view:parsed.view,data};
     const serialized=serialize(body,parsed.format,parsed.fields);
     if(byteLength(serialized)>MAX_BYTES)return error("response_too_large",502);

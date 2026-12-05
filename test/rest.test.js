@@ -171,14 +171,16 @@ test("compact envelopes accept labels, activity, metadata and duplicates",async(
  const read=(path,data,fetcher=async()=>Response.json(data))=>handleRest(req(path),env,fetcher);
  const labels=await (await read("/api/v1/agents/"+I+"/labels",{labels:[{id:I,name:"agent-label"}]})).json();
  assert.deepEqual(labels.data,[{id:I,name:"agent-label"}]);
- const activity=await (await read("/api/v1/projects/"+P+"/activity",{entries:[{id:P,action:"updated"}]})).json();
- assert.equal(activity.data[0].action,"updated");
+ const activity=await (await read("/api/v1/projects/"+P+"/activity",{entries:[{id:P,action:"updated"}],next_cursor:"next"})).json();
+ assert.equal(activity.data.items[0].action,"updated");assert.equal(activity.data.next_cursor,"next");
  const meta={metadata:{pipeline_status:"ready"}};
  const metadata=await (await read("/api/v1/issues/"+I+"/metadata",meta,async u=>Response.json(u.pathname==="/api/issues/"+I?issue:meta))).json();
  assert.equal(metadata.data.pipeline_status,"ready");
  const dup={duplicate_of:{id:I,project_id:P},duplicates:[]};
  const duplicates=await (await read("/api/v1/issues/"+I+"/duplicates",dup,async u=>Response.json(u.pathname==="/api/issues/"+I?issue:dup))).json();
  assert.equal(duplicates.data.duplicate_of.id,I);
+ const selected=await handleRest(req("/api/v1/issues/"+I+"/metadata?fields=id"),env,async u=>Response.json(u.pathname==="/api/issues/"+I?issue:meta));
+ assert.equal(selected.status,502);
 });
 
 test("catalogs are unpaginated and duplicate reads stay project-scoped",async()=>{

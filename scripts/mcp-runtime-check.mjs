@@ -33,7 +33,7 @@ const handler=async request=>{
  if(u.pathname==="/api/issues/"+I+"/metadata")return json({metadata:{pipeline_status:"ready"}});
  if(u.pathname==="/api/issues/"+I+"/duplicates")return json({duplicate_of:{id:I,project_id:P},duplicates:[]});
  if(u.pathname==="/api/projects/"+P+"/progress")return json({completed:1,total:2});
- if(u.pathname==="/api/projects/"+P+"/activity")return json({entries:[{id:P,action:"updated",name:"Fixture"}]});
+ if(u.pathname==="/api/projects/"+P+"/activity")return json({entries:[{id:P,action:"updated",name:"Fixture"}],next_cursor:"next-page"});
  if(["/api/agents/"+I,"/api/agents/"+I+"/skills","/api/agents/"+I+"/mcp-servers","/api/agents/"+I+"/labels","/api/skills/"+I,"/api/skills/"+I+"/files","/api/skills/"+I+"/versions","/api/skills/"+I+"/labels","/api/issue-workflows/"+I,"/api/squads/"+I,"/api/squads/"+I+"/members"].includes(u.pathname))return json({id:I,name:"Fixture"});
  if(u.pathname==="/api/squads/"+I+"/briefs")return json({handoff_mode:"auto",briefs:[{id:I,name:"Fixture"}]});
 if(u.pathname==="/api/projects/"+P)return json({project:{id:P,title:"Fixture project"}});
@@ -106,13 +106,13 @@ try{
   const agent=JSON.parse(await call("get_agent",{resource_id:I,view:"compact"}));
   assert.equal(agent.data.id,I);
   const briefs=JSON.parse(await call("get_squad_briefs",{resource_id:I,view:"compact"}));
-  assert.equal(briefs.data[0].name,"Fixture");
+  assert.equal(briefs.data.items[0].name,"Fixture");
   const project=JSON.parse(await call("get_project",{project_id:P,view:"compact"}));
   assert.equal(project.data.id,P);
   const progress=JSON.parse(await call("get_project_progress",{project_id:P,view:"compact"}));
   assert.equal(progress.data.completed,1);
   const activity=JSON.parse(await call("get_project_activity",{project_id:P,view:"compact"}));
-  assert.equal(activity.data[0].action,"updated");
+  assert.equal(activity.data.items[0].action,"updated");assert.equal(activity.data.next_cursor,"next-page");
   for(const operation of ["get_project_members","get_project_resources"]){
    const observed=JSON.parse(await call(operation,{project_id:P,view:"compact"}));
    assert.deepEqual(observed.data,[{id:P,name:"Fixture"}],operation+" compact envelope");
