@@ -9,6 +9,11 @@ export const operations = Object.freeze({
   get_issue_comments: "/comments",
   get_issue_runs: "/task-runs",
   get_issue_usage: "/usage",
+  get_project: "",
+  get_project_progress: "/progress",
+  get_project_activity: "/activity",
+  get_project_members: "/members",
+  get_project_resources: "/resources",
   get_issue_metadata: "/metadata",
   get_issue_environments: "/environments",
   get_issue_pull_requests: "/pull-requests",
@@ -134,7 +139,16 @@ export async function execute(name, args, env, fetcher=workerFetch) {
   const checkProject=p=>typeof p==="string" && p.toLowerCase()===project;
   const get=(path,params)=>readUpstream(env,fetcher,path,params);
   let data;
-  if(["list_agents","list_skills","list_workflows","list_runtimes","list_squads","list_issue_statuses"].includes(name)) {
+  if(name.startsWith("get_project")) {
+    const id=args.project_id;
+    if(!isId(id)||!checkProject(id))fail("Project outside configured scope");
+    data=await get("/api/projects/"+project+operations[name]);
+    if(name==="get_project") {
+      const record=data?.project??data;
+      if(!checkProject(record?.id))fail("Project outside configured scope");
+      data=record;
+    }
+  } else if(["list_agents","list_skills","list_workflows","list_runtimes","list_squads","list_issue_statuses"].includes(name)) {
     const limit=args.limit??30,offset=args.offset??0;
     if(!Number.isInteger(limit)||limit<1||limit>50||!Number.isInteger(offset)||offset<0||offset>100000)fail("Invalid pagination");
     const key={list_agents:"agents",list_skills:"skills",list_workflows:"workflows",list_runtimes:"runtimes",list_squads:"squads",list_issue_statuses:"statuses"}[name];
