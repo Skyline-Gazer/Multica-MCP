@@ -150,7 +150,7 @@ Set these optional Worker variables/secrets:
 | OAUTH_ISSUER | Exact issuer from provider discovery (including trailing slash if advertised) |
 | OAUTH_JWKS_URL | Provider HTTPS JWKS URL, same origin as issuer |
 | OAUTH_SUBJECT | Exact intended owner's provider subject (store as a secret) |
-| OAUTH_CLIENT_ID | Exact OAuth client ID allowed to obtain tokens for this resource (ChatGPT/Gemini app client); tokens must carry a matching azp/client_id |
+| OAUTH_CLIENT_ID | One or more OAuth client IDs allowed to obtain tokens for this resource, comma-separated for ChatGPT and Gemini; every present azp/client_id claim must match one entry |
 
 OAuth stays off unless explicitly enabled. The public discovery endpoint /.well-known/oauth-protected-resource/mcp/oauth exposes only issuer, resource and scope. All MCP requests require a validated access token; anonymous requests receive a 401 discovery challenge. REST and legacy MCP still require the original bearer. Tokens are not passed upstream. There is no new storage binding. JWT access tokens remain valid until expiry unless the owner/configuration is changed; configure short token lifetimes and provider revocation policies.
 

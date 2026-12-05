@@ -13,8 +13,8 @@ Enforce, deterministically and without an LLM in the loop:
 ## Implementation
 
 - Script: `scripts/governance-check.mjs` (`branch-route`, `review-closure`); any other mode fails closed.
-- Workflow: `.github/workflows/governance.yml`.
-- Trusted code: the workflow checks out the script from `github.event.pull_request.base.sha`, not from the PR head, so a PR cannot rewrite the gate that evaluates it.
+- Workflow: `.github/workflows/governance.yml`, triggered by `pull_request_target` so the workflow definition is the trusted base version, not the PR candidate.
+- Trusted code: the workflow and the script come from the base revision (`github.event.pull_request.base.sha`), not from the PR head, so a PR author cannot rewrite the gate or its evidence path.
 - Permissions: `contents: read`, `pull-requests: read`, `statuses: read`, `checks: read`. No secrets, no write scopes. Fork PRs therefore cannot obtain credentials or write access.
 - Data sources: REST pull request, paginated REST commit statuses, paginated GraphQL review threads.
 - Devin status must be `success` and its `target_url` must point at this PR on `app.devin.ai`; a same-named status from another publisher does not pass.

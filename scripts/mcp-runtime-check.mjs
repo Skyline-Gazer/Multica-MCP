@@ -28,10 +28,16 @@ const handler=async request=>{
  assert.equal(request.headers.get("x-workspace-slug"),"example-team");
  upstream++;
  const issue={id:I,project_id:P,identifier:"DEMO-1",title:"Fixture",status:"todo",description:"full-only evidence"};
+ if(u.pathname==="/api/agents/"+I+"/labels")return json({labels:[{id:I,name:"agent-label"}]});
+ if(u.pathname==="/api/skills/"+I+"/labels")return json({labels:[{id:I,name:"skill-label"}]});
+ if(u.pathname==="/api/issues/"+I+"/metadata")return json({metadata:{pipeline_status:"ready"}});
+ if(u.pathname==="/api/issues/"+I+"/duplicates")return json({duplicate_of:{id:I,project_id:P},duplicates:[]});
+ if(u.pathname==="/api/projects/"+P+"/progress")return json({completed:1,total:2});
+ if(u.pathname==="/api/projects/"+P+"/activity")return json({entries:[{id:P,action:"updated",name:"Fixture"}],next_cursor:"next-page"});
  if(["/api/agents/"+I,"/api/agents/"+I+"/skills","/api/agents/"+I+"/mcp-servers","/api/agents/"+I+"/labels","/api/skills/"+I,"/api/skills/"+I+"/files","/api/skills/"+I+"/versions","/api/skills/"+I+"/labels","/api/issue-workflows/"+I,"/api/squads/"+I,"/api/squads/"+I+"/members"].includes(u.pathname))return json({id:I,name:"Fixture"});
  if(u.pathname==="/api/squads/"+I+"/briefs")return json({handoff_mode:"auto",briefs:[{id:I,name:"Fixture"}]});
 if(u.pathname==="/api/projects/"+P)return json({project:{id:P,title:"Fixture project"}});
- if(["progress","activity","members","resources"].some(k=>u.pathname==="/api/projects/"+P+"/"+k))return json({items:[{id:P,name:"Fixture"}]});
+ if(["members","resources"].some(k=>u.pathname==="/api/projects/"+P+"/"+k))return json({items:[{id:P,name:"Fixture"}]});
  if(["/api/agents","/api/skills","/api/issue-workflows","/api/runtimes","/api/squads","/api/issue-statuses"].includes(u.pathname))return json({items:[{id:I,name:"Fixture"}]});
  if(u.pathname==="/api/projects")return json({projects:[{id:P,title:"Fixture project"}]});
  if(u.pathname==="/api/issues")return json({issues:[issue]});
@@ -100,20 +106,29 @@ try{
   const agent=JSON.parse(await call("get_agent",{resource_id:I,view:"compact"}));
   assert.equal(agent.data.id,I);
   const briefs=JSON.parse(await call("get_squad_briefs",{resource_id:I,view:"compact"}));
-  assert.equal(briefs.data[0].name,"Fixture");
+  assert.equal(briefs.data.items[0].name,"Fixture");
   const project=JSON.parse(await call("get_project",{project_id:P,view:"compact"}));
   assert.equal(project.data.id,P);
-  // All four project collections must accept the upstream {items:[...]} envelope in default compact mode.
-  for(const operation of ["get_project_progress","get_project_activity","get_project_members","get_project_resources"]){
+  const progress=JSON.parse(await call("get_project_progress",{project_id:P,view:"compact"}));
+  assert.equal(progress.data.completed,1);
+  const activity=JSON.parse(await call("get_project_activity",{project_id:P,view:"compact"}));
+  assert.equal(activity.data.items[0].action,"updated");assert.equal(activity.data.next_cursor,"next-page");
+  for(const operation of ["get_project_members","get_project_resources"]){
    const observed=JSON.parse(await call(operation,{project_id:P,view:"compact"}));
    assert.deepEqual(observed.data,[{id:P,name:"Fixture"}],operation+" compact envelope");
   }
   const resources=JSON.parse(await call("get_project_resources",{project_id:P,view:"full"}));
   assert.equal(resources.data.items[0].name,"Fixture");
   const metadata=JSON.parse(await call("get_issue_metadata",{issue_id:I,view:"compact"}));
-  assert.equal(metadata.data[0].name,"Fixture");
+  assert.equal(metadata.data.pipeline_status,"ready");
+  const duplicates=JSON.parse(await call("get_issue_duplicates",{issue_id:I,view:"compact"}));
+  assert.equal(duplicates.data.duplicate_of.id,I);
   const agents=JSON.parse(await call("list_agents",{view:"compact"}));
   assert.equal(agents.data.items[0].name,"Fixture");
+  const agentLabels=JSON.parse(await call("get_agent_labels",{resource_id:I,view:"compact"}));
+  assert.equal(agentLabels.data[0].name,"agent-label");
+  const skillLabels=JSON.parse(await call("get_skill_labels",{resource_id:I,view:"compact"}));
+  assert.equal(skillLabels.data[0].name,"skill-label");
   const timeline=JSON.parse(await call("get_issue_timeline",{issue_id:I,view:"compact"}));
   assert.equal(timeline.data[0].type,"updated");
   const labels=JSON.parse(await call("get_issue_labels",{issue_id:I,view:"compact"}));
