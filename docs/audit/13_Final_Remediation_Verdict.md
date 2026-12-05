@@ -24,9 +24,9 @@ The engineering remediation is complete in open PRs. No production deployment, A
 | #33 | `f1f8d46` | pass (47540575521) | pass | pass | skipping (quota) | 0 |
 | #34 | `06a4214d` | pass (47541077300) | pass | pass | skipping (quota) | 0 |
 | #36 | `6fd1154` | pass (47540606904) | pass | pass | skipping (quota) | 0 |
-| #38 | `271cb95d` | pass (47541134825) | pass | pass | skipping (quota) | 0 |
+| #38 | `d297ab34` | pass (47541318614) | pass | pass | skipping (quota) | 0 |
 
-CodeRabbit quota skips are recorded, not counted as PASS.
+CodeRabbit quota skips are recorded, not counted as PASS. Heads are the code candidates captured at this timestamp; the final docs-only evidence commit does not change them.
 
 ## What is proven
 
