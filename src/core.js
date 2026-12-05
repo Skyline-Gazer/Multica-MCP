@@ -10,6 +10,8 @@ export const operations = Object.freeze({
   get_issue_runs: "/task-runs",
   get_issue_usage: "/usage",
   get_active_task: "/active-task",
+  get_issue_wakeups: "/wakeups",
+  get_issue_system_wakeups: "/system-wakeups",
 });
 export const isId = id => typeof id === "string" && UUID.test(id);
 // Workspace slugs are sent to the upstream resolver; project scope stays UUID-pinned.
