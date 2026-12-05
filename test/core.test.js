@@ -65,3 +65,9 @@ test("workspace slug uses native slug header and keeps project scope",async()=>{
 test("upstream redirects are refused and never followed",async()=>{
  let n=0;await assert.rejects(execute("get_issue",{issue_id:I},env,async(u,o)=>{n++;assert.equal(o.redirect,"manual");return new Response(null,{status:302,headers:{Location:"https://example.invalid/secret"}});}),/Upstream redirect refused/);assert.equal(n,1);
 });
+
+test("credential-bearing arguments and machine tokens are redacted",()=>{
+ const out=redact({custom_args:["--api-key","secret"],env:{TOKEN:"x"},note:"mul_abcdefghijklmnop sk-abcdefghijklmnop"},[]);
+ assert.equal(out.custom_args,undefined);assert.equal(out.env,undefined);
+ assert.ok(!out.note.includes("mul_"));assert.ok(!out.note.includes("sk-"));
+});

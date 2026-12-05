@@ -47,3 +47,9 @@ test("OAuth isolates authorized clients and rejects missing or inconsistent clie
  const mismatched=new SignJWT({scope:READ_SCOPE,azp:env.OAUTH_CLIENT_ID,client_id:"other-client"}).setProtectedHeader({alg:"RS256",kid:"key-1",typ:"at+jwt"}).setIssuer(issuer).setAudience(resource).setSubject(env.OAUTH_SUBJECT).setIssuedAt().setExpirationTime("5m");
  assert.equal((await oauthGuard(req(await mismatched.sign(privateKey)),env,fetcher)).status,401);
 });
+
+test("OAuth accepts multiple configured client IDs, one per connector",async()=>{
+ const multi={...env,OAUTH_CLIENT_ID:env.OAUTH_CLIENT_ID+",gemini-web-client"};
+ assert.equal(await oauthGuard(req(await token({clientId:"gemini-web-client"})),multi,fetcher),null);
+ assert.equal((await oauthGuard(req(await token({clientId:"unconfigured"})),multi,fetcher)).status,401);
+});
