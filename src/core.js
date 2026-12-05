@@ -87,7 +87,7 @@ export function redact(value, secrets=[]) {
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([k])=>!secretKey.test(k)).map(([k,v])=>[k,redact(v,secrets)]));
   if (typeof value === "string") {
     for (const s of secrets) if (s) value=value.split(s).join("[REDACTED]");
-    return value.replace(/\b(mul_|mat_|mdt_)[A-Za-z0-9_-]{12,}\b/g,"[REDACTED]").replace(/\b(sk-|ghp_|xox[baprs]-)[A-Za-z0-9_-]{12,}\b/g,"[REDACTED]");
+    return value.replace(/\b(mul_|mat_|mdt_)[A-Za-z0-9_-]{12,}\b/g,"[REDACTED]").replace(/\b(sk-|ghp_|gho_|ghs_|ghu_|github_pat_|xox[baprs]-)[A-Za-z0-9_-]{12,}\b/g,"[REDACTED]");
   }
   return value;
 }
@@ -165,9 +165,11 @@ export async function execute(name, args, env, fetcher=workerFetch) {
       data=record;
     }
   } else if(["list_agents","list_skills","list_workflows","list_runtimes","list_squads","list_issue_statuses"].includes(name)) {
+    const limit=args.limit??30,offset=args.offset??0;
+    if(!Number.isInteger(limit)||limit<1||limit>50||!Number.isInteger(offset)||offset<0||offset>100000)fail("Invalid pagination");
     const key={list_agents:"agents",list_skills:"skills",list_workflows:"workflows",list_runtimes:"runtimes",list_squads:"squads",list_issue_statuses:"statuses"}[name];
     const items=rows(await get(operations[name]),key);
-    data={items,returned:items.length,pagination:"not_paginated",scope:"configured workspace; not project-specific"};
+    data={items,limit,offset,returned:items.length,pagination:"upstream ignores limit/offset; completeness unverified",scope:"configured workspace; not project-specific"};
   } else if(name==="list_projects") {
     data=rows(await get("/api/projects"),"projects").filter(p=>checkProject(p?.id));
   } else if(name==="list_issues") {
@@ -195,8 +197,10 @@ export async function execute(name, args, env, fetcher=workerFetch) {
         if(!Array.isArray(children)||children.some(child=>!checkProject(projectOf(child))))fail("Unexpected issue project or response shape; refusing data");
       }
       if(name==="get_issue_duplicates") {
-        const related=[data?.duplicate_of,...(Array.isArray(data?.duplicates)?data.duplicates:[])].filter(Boolean);
-        if((data?.duplicates!==undefined&&!Array.isArray(data.duplicates))||related.some(record=>!checkProject(projectOf(record))))fail("Unexpected issue project or response shape; refusing data");
+        const envelope=data?.data&&!Array.isArray(data.data)?data.data:data;
+        const lists=[envelope?.duplicates,envelope?.items,Array.isArray(envelope)?envelope:null,Array.isArray(data?.data)?data.data:null].filter(Array.isArray);
+        const related=[envelope?.duplicate_of,...lists.flat()].filter(Boolean);
+        if((envelope?.duplicates!==undefined&&!Array.isArray(envelope.duplicates))||related.some(record=>!checkProject(projectOf(record))))fail("Unexpected issue project or response shape; refusing data");
       }
       // Best-effort race detection, not an atomic upstream authorization boundary.
       await checkIssue();

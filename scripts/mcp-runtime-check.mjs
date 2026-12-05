@@ -124,7 +124,7 @@ try{
   const duplicates=JSON.parse(await call("get_issue_duplicates",{issue_id:I,view:"compact"}));
   assert.equal(duplicates.data.duplicate_of.id,I);
   const agents=JSON.parse(await call("list_agents",{view:"compact"}));
-  assert.equal(agents.data[0].name,"Fixture");
+  assert.equal(agents.data.items[0].name,"Fixture");
   const agentLabels=JSON.parse(await call("get_agent_labels",{resource_id:I,view:"compact"}));
   assert.equal(agentLabels.data[0].name,"agent-label");
   const skillLabels=JSON.parse(await call("get_skill_labels",{resource_id:I,view:"compact"}));

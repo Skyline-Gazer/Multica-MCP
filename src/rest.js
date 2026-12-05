@@ -19,12 +19,12 @@ export const routes = Object.freeze([
   {path:"/projects/{project_id}/activity", operation:"get_project_activity", fields:["id","project_id","issue_id","action","actor","actor_id","name","title","type","status","state","created_at","updated_at"]},
   {path:"/projects/{project_id}/members", operation:"get_project_members", fields:["id","project_id","name","title","status","state","progress","updated_at","created_at"]},
   {path:"/projects/{project_id}/resources", operation:"get_project_resources", fields:["id","project_id","name","title","status","state","progress","updated_at","created_at"]},
-  {path:"/agents", operation:"list_agents", fields:["id","name","status","runtime_id","updated_at"]},
-  {path:"/skills", operation:"list_skills", fields:["id","name","title","version","updated_at"]},
-  {path:"/workflows", operation:"list_workflows", fields:["id","name","title","updated_at"]},
-  {path:"/runtimes", operation:"list_runtimes", fields:["id","name","status","updated_at"]},
-  {path:"/squads", operation:"list_squads", fields:["id","name","title","updated_at"]},
-  {path:"/issue-statuses", operation:"list_issue_statuses", fields:["id","name","type","updated_at"]},
+  {path:"/agents", operation:"list_agents", list:true, fields:["id","name","status","runtime_id","updated_at"]},
+  {path:"/skills", operation:"list_skills", list:true, fields:["id","name","title","version","updated_at"]},
+  {path:"/workflows", operation:"list_workflows", list:true, fields:["id","name","title","updated_at"]},
+  {path:"/runtimes", operation:"list_runtimes", list:true, fields:["id","name","status","updated_at"]},
+  {path:"/squads", operation:"list_squads", list:true, fields:["id","name","title","updated_at"]},
+  {path:"/issue-statuses", operation:"list_issue_statuses", list:true, fields:["id","name","type","updated_at"]},
   {path:"/projects", operation:"list_projects", fields:["id","title","name","status"]},
   {path:"/issues", operation:"list_issues", list:true, fields:["id","identifier","title","status","state","priority","updated_at","updatedAt"]},
   {path:"/project-snapshot", operation:"list_issues", list:true, snapshot:true, fields:["id","identifier","title","status","state","priority","updated_at","updatedAt"]},
@@ -93,6 +93,16 @@ function selectRecord(record,fields) {
   if(!Object.keys(selected).length)throw Error("unsupported_compact_shape");
   return selected;
 }
+function scalarRecord(record) {
+  if(!record||typeof record!=="object")throw Error("unsupported_compact_shape");
+  const selected={};
+  for(const [key,value] of Object.entries(record)) {
+    if(value===null||["string","number","boolean"].includes(typeof value))
+      selected[key]=typeof value==="string"&&value.length>1000?value.slice(0,1000)+"…":value;
+  }
+  if(!Object.keys(selected).length)throw Error("unsupported_compact_shape");
+  return selected;
+}
 function compact(data,route,fields,explicit=false) {
   if(data===null)return null;
   if(route.list) {
@@ -122,10 +132,14 @@ function compact(data,route,fields,explicit=false) {
     return explicit?selectRecord(map,fields):map;
   }
   if(route.operation==="get_issue_duplicates"){
-    if(!explicit)return data;
-    return {duplicate_of:data?.duplicate_of?selectRecord(data.duplicate_of,fields):null,duplicates:(data?.duplicates??[]).map(x=>selectRecord(x,fields))};
+    const envelope=data?.data&&!Array.isArray(data.data)?data.data:data;
+    const project=record=>{try{return selectRecord(record,fields);}catch{return scalarRecord(record);}};
+    return {duplicate_of:envelope?.duplicate_of?project(envelope.duplicate_of):null,duplicates:(envelope?.duplicates??[]).map(project)};
   }
-  if(route.operation==="get_project_progress")return explicit?selectRecord(data,fields):data;
+  if(route.operation==="get_project_progress"){
+    const value=data?.progress??data;
+    return explicit?selectRecord(value,fields):value;
+  }
   if(route.operation==="get_squad_briefs"){
     const briefs=data?.briefs??data?.items??data;
     if(!Array.isArray(briefs))throw Error("unsupported_compact_shape");

@@ -185,8 +185,8 @@ test("compact envelopes accept labels, activity, metadata and duplicates",async(
 
 test("catalogs are unpaginated and duplicate reads stay project-scoped",async()=>{
  const catalog=await (await handleRest(req("/api/v1/agents"),env,async()=>Response.json({items:[{id:I,name:"Fixture"}]}))).json();
- assert.deepEqual(catalog.data,[{id:I,name:"Fixture"}]);
- assert.equal((await handleRest(req("/api/v1/agents?limit=1"),env,failFetch)).status,400);
+ assert.deepEqual(catalog.data.items,[{id:I,name:"Fixture"}]);assert.match(catalog.data.pagination,/ignores/);
+ const paged=await handleRest(req("/api/v1/agents?limit=1"),env,async()=>Response.json({items:[{id:I,name:"Fixture"}]}));assert.equal(paged.status,200);assert.equal((await paged.json()).data.limit,1);
  const foreign=await handleRest(req("/api/v1/issues/"+I+"/duplicates"),env,async(u)=>Response.json(u.pathname===("/api/issues/"+I)?issue:{duplicate_of:{id:I,project_id:W},duplicates:[]}));
  assert.equal(foreign.status,403);
 });
