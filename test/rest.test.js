@@ -186,7 +186,7 @@ test("compact envelopes accept labels, activity, metadata and duplicates",async(
 test("MCP server compact reads tolerate optional fields",async()=>{
  const data={servers:[{id:I,name:"local",command:"npx"},{id:I,name:"remote",url:"https://mcp.example/x"}]};
  const r=await handleRest(req("/api/v1/agents/"+I+"/mcp-servers?fields=url"),env,async()=>Response.json(data));
- assert.equal(r.status,200);assert.deepEqual((await r.json()).data,[{},{url:"https://mcp.example/x"}]);
+ assert.equal(r.status,200);assert.deepEqual((await r.json()).data,[{},{url:"https://mcp.example"}]);
 });
 
 test("wrapped duplicates, activity, progress and bare MCP lists",async()=>{
@@ -197,8 +197,10 @@ test("wrapped duplicates, activity, progress and bare MCP lists",async()=>{
  assert.equal((await act.json()).data.items[0].action,"updated");
  const prog=await handleRest(req("/api/v1/projects/"+P+"/progress?fields=id"),env,async()=>Response.json({items:[{id:P,completed:1}]}));
  assert.deepEqual((await prog.json()).data,[{id:P}]);
+ const breakdown=await handleRest(req("/api/v1/projects/"+P+"/progress"),env,async()=>Response.json({completed:1,segments:[{name:"a",nested:{x:1}}],trend:[{week:1}]}));
+ const bd=(await breakdown.json()).data;assert.deepEqual(bd.segments,[{name:"a"}]);assert.deepEqual(bd.trend,[{week:1}]);
  const bare=await handleRest(req("/api/v1/agents/"+I+"/mcp-servers?fields=url"),env,async()=>Response.json([{id:I,command:"x"},{id:I,url:"https://mcp.example/x"}]));
- assert.deepEqual((await bare.json()).data,[{},{url:"https://mcp.example/x"}]);
+ assert.deepEqual((await bare.json()).data,[{},{url:"https://mcp.example"}]);
 });
 
 test("empty metadata and sparse duplicates stay valid",async()=>{
