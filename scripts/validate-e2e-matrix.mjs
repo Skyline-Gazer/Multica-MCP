@@ -33,7 +33,10 @@ for (const row of rows) {
   if (row.verdict === "PASS" && (row.live_evidence !== "PASS" || !row.deployment_version || !row.verified_at)) {
     errors.push(`${row.matrix_id}: PASS requires live_evidence, deployment_version and verified_at`);
   }
-  if (row.live_evidence === "PASS" && row.verdict !== "PASS") errors.push(`${row.matrix_id}: live_evidence PASS requires verdict PASS`);
+  if (row.live_evidence === "PASS") {
+    if (row.verdict !== "PASS") errors.push(`${row.matrix_id}: live_evidence PASS requires verdict PASS`);
+    if (!/^https:\/\/github\.com\/Skyline-Gazer\/Multica-MCP\/actions\/runs\/\d+$/.test(row.live_run_url ?? "")) errors.push(`${row.matrix_id}: live_evidence PASS requires this repository's workflow run URL`);
+  }
   if (row.ci_evidence === "MOCK_COVERED" && (!row.test_ref || !existsSync(row.test_ref))) {
     errors.push(`${row.matrix_id}: MOCK_COVERED requires an existing test_ref`);
   }
