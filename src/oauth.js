@@ -16,7 +16,9 @@ export function oauthConfig(env){
 }
 export function oauthMetadata(request,env){
  const c=oauthConfig(env);
- if(!c||!configured(env)||new URL(request.url).origin!==new URL(c.resource).origin)return response({error:"not_found"},404);
+ if(env.ENABLE_OAUTH!=="true"||env.ENABLE_MCP==="false")return response({error:"not_found"},404);
+ if(!c||!configured(env))return response({error:"service_not_configured"},503);
+ if(new URL(request.url).origin!==new URL(c.resource).origin)return response({error:"not_found"},404);
  if(request.method!=="GET")return response({error:"method_not_allowed"},405,{Allow:"GET"});
  return response({resource:c.resource,authorization_servers:[c.issuer],scopes_supported:[READ_SCOPE],bearer_methods_supported:["header"]});
 }

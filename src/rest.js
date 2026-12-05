@@ -4,7 +4,7 @@ import { formats, deliveries, issueReference, readReference, serialize, contentT
 export const routes = Object.freeze([
   {path:"/agents/{resource_id}", operation:"get_agent", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
   {path:"/agents/{resource_id}/skills", operation:"get_agent_skills", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
-  {path:"/agents/{resource_id}/mcp-servers", operation:"get_agent_mcp_servers", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/agents/{resource_id}/mcp-servers", operation:"get_agent_mcp_servers", fields:["id","name","title","type","url","command","status","state","version","enabled","created_at","updated_at"]},
   {path:"/agents/{resource_id}/labels", operation:"get_agent_labels", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
   {path:"/skills/{resource_id}", operation:"get_skill", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
   {path:"/skills/{resource_id}/files", operation:"get_skill_files", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
@@ -240,7 +240,7 @@ export async function handleRest(request,env,fetcher=workerFetch) {
 
   } catch(e) {
     const msg=e?.message??"";
-    if(msg==="Issue outside allowed project or unsupported shape"||msg==="Unexpected issue project or response shape; refusing data")return error("scope_or_shape_denied",403);
+    if(msg==="Issue outside allowed project or unsupported shape"||msg==="Unexpected issue project or response shape; refusing data"||msg==="Unexpected project record or response shape; refusing data")return error("scope_or_shape_denied",403);
     if(msg==="Multica API HTTP 429")return response({error:"upstream_rate_limited",upstream_status:429},503);
     if(msg==="Project outside configured scope")return error("scope_denied",403);
     if(msg==="response_too_large")return error("response_too_large",502);

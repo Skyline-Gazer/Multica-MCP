@@ -39,7 +39,7 @@ if (diagnostics.configured !== true || diagnostics.upstream?.account?.status !==
   throw new Error("diagnostics did not report a configured account PASS");
 }
 const issues = await jsonFetch("/api/v1/issues?view=compact&format=json&limit=1");
-if (!issues?.data?.items) throw new Error("issue list did not return the expected envelope");
+if (!Array.isArray(issues?.data?.items)) throw new Error("issue list did not return the expected items array");
 
 const init = await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "live-smoke", version: "1" } } });
 const version = init.result?.protocolVersion;

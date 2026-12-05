@@ -87,7 +87,10 @@ function safeMcpServer(record) {
   const out={};
   for(const key of SAFE_MCP_KEYS) if(Object.hasOwn(record,key)) out[key]=record[key];
   if(typeof out.url==="string") {
-    try{const url=new URL(out.url);url.username="";url.password="";url.search="";url.hash="";out.url=url.href;}catch{}
+    try{
+      const url=new URL(out.url);url.username="";url.password="";url.search="";url.hash="";
+      out.url=url.origin+url.pathname.replace(/\/[A-Za-z0-9_-]{20,}(?=\/|$)/g,"/[REDACTED]");
+    }catch{delete out.url;}
   }
   return out;
 }
@@ -169,7 +172,7 @@ export async function execute(name, args, env, fetcher=workerFetch) {
       const servers=Array.isArray(data)?data:Array.isArray(data?.servers)?data.servers:Array.isArray(data?.items)?data.items:Array.isArray(data?.data)?data.data:data&&typeof data==="object"?[data]:null;
       if(!Array.isArray(servers))fail("Unsupported upstream MCP server shape");
       const projected=servers.map(safeMcpServer);
-      if(Array.isArray(data))data={servers:projected};
+      if(Array.isArray(data))data=projected;
       else if(Array.isArray(data.servers))data={...data,servers:projected};
       else if(Array.isArray(data.items))data={...data,items:projected};
       else if(Array.isArray(data.data))data={...data,data:projected};
@@ -185,8 +188,8 @@ export async function execute(name, args, env, fetcher=workerFetch) {
       data=record;
     }
     if(name!=="get_project") {
-      const records=Array.isArray(data)?data:data?.items??data?.entries??data?.members??data?.resources;
-      if(Array.isArray(records)&&records.some(record=>record&&typeof record==="object"&&Object.hasOwn(record,"project_id")&&!checkProject(record.project_id)))
+      const records=Array.isArray(data)?data:data?.items??data?.entries??data?.members??data?.resources??(data&&typeof data==="object"?[data]:null);
+      if(Array.isArray(records)&&records.some(record=>record&&typeof record==="object"&&projectOf(record)&&!checkProject(projectOf(record))))
         fail("Unexpected project record or response shape; refusing data");
     }
   } else if(["list_agents","list_skills","list_workflows","list_runtimes","list_squads","list_issue_statuses"].includes(name)) {

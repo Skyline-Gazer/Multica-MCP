@@ -15,6 +15,7 @@ test("OAuth is optional; discovery exposes only public configuration",async()=>{
  assert.equal((await oauthGuard(req(),{...env,ENABLE_OAUTH:"false"},none)).status,404);
  assert.equal((await oauthGuard(req(),{...env,OAUTH_SUBJECT:""},none)).status,503);
  assert.equal((await oauthGuard(req(),{...env,OAUTH_CLIENT_ID:""},none)).status,503);
+ assert.equal(oauthMetadata(new Request("https://gateway.example"+METADATA_PATH),{...env,OAUTH_CLIENT_ID:""}).status,503);
  const r=oauthMetadata(new Request("https://gateway.example"+METADATA_PATH),env);
  assert.equal(r.status,200);const body=await r.json();assert.deepEqual(body,{resource,authorization_servers:[issuer],scopes_supported:[READ_SCOPE],bearer_methods_supported:["header"]});
  assert.ok(!JSON.stringify(body).includes(env.OAUTH_SUBJECT));
