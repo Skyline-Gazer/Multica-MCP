@@ -106,7 +106,7 @@ function scalarRecord(record) {
 function progressPreview(record,fields,explicit) {
   if(explicit)return selectRecord(record,fields);
   let preview={};
-  try{preview=scalarRecord(record);}catch{}
+  try{preview=selectRecord(record,fields);}catch{}
   for(const key of ["segments","trend"]) {
     const value=record?.[key];
     if(Array.isArray(value))preview[key]=value.map(item=>{try{return scalarRecord(item);}catch{return {};}});
