@@ -81,7 +81,17 @@ function rows(data, key) {
   if (!Array.isArray(a)) fail("Unsupported upstream list shape; qualification required");
   return a;
 }
-const secretKey = /(^|_)(token|secret|password|authorization|cookie|api_key|apikey|credentials?)(_|$)|^(accessToken|refreshToken|apiKey|environmentVariables|env|custom_args|customArgs|command_args|cli_args)$/i;
+const SAFE_MCP_KEYS=["id","name","type","url","command","enabled","created_at","updated_at"];
+function safeMcpServer(record) {
+  if(!record||typeof record!=="object")fail("Unsupported upstream MCP server shape");
+  const out={};
+  for(const key of SAFE_MCP_KEYS) if(Object.hasOwn(record,key)) out[key]=record[key];
+  if(typeof out.url==="string") {
+    try{const url=new URL(out.url);url.username="";url.password="";url.search="";url.hash="";out.url=url.href;}catch{}
+  }
+  return out;
+}
+const secretKey = /(^|_)(token|secret|password|authorization|cookie|api_key|apikey|credentials?)(_|$)|^(accessToken|refreshToken|apiKey|environmentVariables|env|custom_args|customArgs|command_args|cli_args|clientSecret|client_secret|privateKey|private_key|headers)$/i;
 export function redact(value, secrets=[]) {
   if (Array.isArray(value)) return value.map(v=>redact(v,secrets));
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).filter(([k])=>!secretKey.test(k)).map(([k,v])=>[k,redact(v,secrets)]));
@@ -155,6 +165,11 @@ export async function execute(name, args, env, fetcher=workerFetch) {
     const id=args.resource_id;
     if(!isId(id))fail("Expected full resource UUID");
     data=await get(operations[name].replace("{id}",id));
+    if(name==="get_agent_mcp_servers") {
+      const servers=Array.isArray(data)?data:data?.servers??data?.items??data?.data;
+      if(!Array.isArray(servers))fail("Unsupported upstream MCP server shape");
+      data=servers.map(safeMcpServer);
+    }
   } else if(name.startsWith("get_project")) {
     const id=args.project_id;
     if(!isId(id)||!checkProject(id))fail("Project outside configured scope");
@@ -163,6 +178,11 @@ export async function execute(name, args, env, fetcher=workerFetch) {
       const record=data?.project??data;
       if(!checkProject(record?.id))fail("Project outside configured scope");
       data=record;
+    }
+    if(name!=="get_project") {
+      const records=Array.isArray(data)?data:data?.items??data?.entries??data?.members??data?.resources;
+      if(Array.isArray(records)&&records.some(record=>record&&typeof record==="object"&&Object.hasOwn(record,"project_id")&&!checkProject(record.project_id)))
+        fail("Unexpected project record or response shape; refusing data");
     }
   } else if(["list_agents","list_skills","list_workflows","list_runtimes","list_squads","list_issue_statuses"].includes(name)) {
     const limit=args.limit??30,offset=args.offset??0;

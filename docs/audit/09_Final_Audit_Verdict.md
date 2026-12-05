@@ -22,7 +22,7 @@ The read-only engineering scope is complete and merged into `dev`; the official 
 | dev branch and ruleset | PASS | `dev` created from `b48e560`; ruleset `28813121` active |
 | Ruleset audit and qualification | PASS | RS-01..RS-07, RS-12 executed; RS-08/10/11 gate logic tested; see `docs/governance/01_Ruleset_Qualification.tsv` |
 | Review closure | PASS for code PRs | Latest head: `test` + Devin + Sourcery; zero unresolved threads at merge; CodeRabbit skipped due to quota and is recorded |
-| Live E2E | **BLOCKED** | No PAT, no Actions secrets, no environment, no local `.dev.vars` |
+| Live E2E | **BLOCKED** | No PAT, no Actions secrets, no environment, no local `.dev.vars`; runnable check is `npm run test:live` |
 | Post-deploy smoke | **BLOCKED (network)** | TLS handshake failure to the production host from this environment |
 | Release to main | See release PR | Only after all code/CI/review gates pass |
 | Deployment | Conditional | Workers write permission is available; live verification remains blocked |

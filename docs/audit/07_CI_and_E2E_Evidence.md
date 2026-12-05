@@ -26,7 +26,7 @@ Dev integration candidate: `e5442b409572b827f70e7fee4bd36acb5546cf8c`; push CI `
 
 The `test` job runs on Node 24 and executes:
 
-1. `npm install --no-audit --no-fund` (lockfile migration is a separate, reviewed change).
+1. `npm ci --no-audit --no-fund` against the committed `package-lock.json`.
 2. `npm test` — unit tests for core, REST, delivery, OAuth and references.
 3. `node --check src/index.js`.
 4. `npm run build` — Wrangler dry-run bundle.
@@ -57,6 +57,8 @@ The `test` job runs on Node 24 and executes:
 - No live PASS is claimed.
 - `ALIGNED_VERIFIED` is 0 because live evidence is required by the definition.
 - Mock/CI success proves code paths, not upstream compatibility.
+
+A runnable live check is committed at `scripts/live-smoke.mjs` (`npm run test:live`). Without credentials it exits `LIVE_SMOKE_BLOCKED` with code 2 and prints no secret values. With credentials it checks diagnostics, an issue list and MCP initialize/tools-list.
 
 To unblock, the Owner must provide one of:
 

@@ -25,14 +25,15 @@ All existing development PRs were retargeted from `main` to `dev`; no duplicate 
 | #17 | `docs/official-docs-audit-20261205` | Official documentation register, capability inventory, baseline/final matrices, gap analysis, E2E and release evidence | CI `test`; Devin/Sourcery review; audit TSVs recomputable |
 | #21 | `chore/governance-ruleset-20261205` | Ruleset JSON + audit, qualification TSV, review-closure gate, activation/rollback | CI `test`; governance gate positive/negative runs; ruleset read-back |
 | #22 | `chore/ci-lockfile-20261205` | Reviewed lockfile and `npm ci` | CI on Node 24; build + runtime checks |
-| release PR | `release/dev-to-main-20261205` | `dev` → `main` release | Full gate, E2E evidence or explicit BLOCKED items |
+| #24 | `fix/release-review-findings-20261205` | Nine release-review findings | CI, Devin, Sourcery, zero unresolved threads |
+| release PR | `release/dev-to-main-20261205` | `dev` → `main` release | Full gate, current with `main` under strict checks, E2E evidence or explicit BLOCKED items |
 
 ## 3. Quality gate applied per PR
 
 1. Base is `dev` (except the release PR, which is `dev` → `main`).
 2. Latest candidate HEAD has `test` success from GitHub Actions.
 3. Review bots actually enabled on the repository reviewed the latest HEAD: Devin Review (commit status) and Sourcery (check). CodeRabbit reported `skipped` because of its quota; `skipped` is **not** counted as approval.
-4. Every review thread is either resolved with a fix or answered with evidence.
+4. Every review thread is either resolved with a fix or answered with evidence, then explicitly resolved; an answered-but-open thread still blocks the merge.
 5. The branch is up to date with `dev` under strict required checks.
 6. Merge uses a merge commit, preserving ancestry.
 
