@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 const read = path => readFileSync(path, "utf8");
 const routeKey = path => path.replace(/^\/api\/v1/, "").replace(/\{[^}]+\}/g, "{id}").replace(/\?.*$/, "");
 const operations = [...read("src/core.js").matchAll(/^  ([a-z][a-z0-9_]*):/gm)].map(match => match[1]);
-const routes = new Set([...read("src/rest.js").matchAll(/path:"([^"]+)"/g)].map(match => routeKey(match[1])));
+const routeEntries = [...read("src/rest.js").matchAll(/\{path:"([^"]+)", operation:"([^"]+)"/g)].map(match => ({ route: routeKey(match[1]), operation: match[2] }));
+const routes = new Set(routeEntries.map(entry => entry.route));
 const inventory = new Set(
   read("docs/audit/02_Official_Capability_Inventory.tsv").split(/\r?\n/).slice(1).map(line => line.split("\t")[0]).filter(Boolean)
 );
@@ -35,13 +36,20 @@ for (const row of rows) {
   }
   if (row.live_evidence === "PASS") {
     if (row.verdict !== "PASS") errors.push(`${row.matrix_id}: live_evidence PASS requires verdict PASS`);
-    if (!/^https:\/\/github\.com\/Skyline-Gazer\/Multica-MCP\/actions\/runs\/\d+$/.test(row.live_run_url ?? "")) errors.push(`${row.matrix_id}: live_evidence PASS requires this repository's workflow run URL`);
+    const runUrl = (row.live_run_url ?? "").match(/^https:\/\/github\.com\/([A-Za-z0-9-]+\/[A-Za-z0-9_.-]+)\/actions\/runs\/\d+$/);
+    if (runUrl?.[1].toLowerCase() !== "skyline-gazer/multica-mcp") errors.push(`${row.matrix_id}: live_evidence PASS requires this repository's workflow run URL`);
   }
   if (row.ci_evidence === "MOCK_COVERED" && (!row.test_ref || !existsSync(row.test_ref))) {
     errors.push(`${row.matrix_id}: MOCK_COVERED requires an existing test_ref`);
   }
-  if (!routes.has(routeKey(row.route)) && row.route !== "/api/v1/diagnostics?probe=upstream" && !row.route.startsWith("/api/v1/resources/")) {
-    errors.push(`${row.matrix_id}: stale route ${row.route}`);
+  const matrixRoute = routeKey(row.route);
+  if (row.tool === "fetch_resource") {
+    if (matrixRoute !== "/resources/{id}") errors.push(`${row.matrix_id}: fetch_resource must use the exact resource template`);
+  } else if (row.tool === "diagnostics") {
+    if (matrixRoute !== "/diagnostics") errors.push(`${row.matrix_id}: diagnostics must use /api/v1/diagnostics`);
+  } else {
+    const expected = routeEntries.filter(entry => entry.operation === row.tool).map(entry => entry.route);
+    if (!expected.includes(matrixRoute)) errors.push(`${row.matrix_id}: route ${row.route} is not registered for ${row.tool}`);
   }
   if (/mul_[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._-]+|sk-[A-Za-z0-9]{8,}|\b[0-9a-fA-F]{64}\b/.test(Object.values(row).join("\t"))) {
     errors.push(`${row.matrix_id}: secret-like value in matrix`);
