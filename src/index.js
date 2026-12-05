@@ -16,6 +16,8 @@ const descriptions={
   get_issue_timeline:"Read scoped issue timeline.",
   get_issue_children:"Read scoped issue children.",
   get_issue_labels:"Read scoped issue labels.",
+  get_issue_wakeups:"Read wakeups for an issue.",
+  get_issue_system_wakeups:"Read system wakeups for an issue.",
   get_active_task:"Read active task for an issue."
 };
 const safeError=/^(Multica API HTTP \d+|Adapter not configured|Issue outside allowed project or unsupported shape|Unexpected issue project or response shape; refusing data|Unsupported upstream list shape; qualification required|Upstream response exceeds 512 KiB; use narrower query|Expected full issue UUID|Invalid pagination|Invalid upstream JSON|Missing upstream body)$/;
@@ -35,7 +37,7 @@ function serverFor(env,oauth=false){
       try {
         const {view,format,delivery,fields,issue_id,limit,offset}=args;
         if(!oauth&&view===undefined&&format===undefined&&delivery===undefined&&fields===undefined)return {content:[{type:"text",text:JSON.stringify(await execute(name,args,env))}]};
-        const path=name==="list_projects"?"/projects":name==="list_issues"?"/issues":"/issues/"+issue_id+({get_issue:"",get_issue_comments:"/comments",get_issue_timeline:"/timeline",get_issue_children:"/children",get_issue_labels:"/labels",get_issue_runs:"/runs",get_issue_usage:"/usage",get_active_task:"/active-task"}[name]);
+        const path=name==="list_projects"?"/projects":name==="list_issues"?"/issues":"/issues/"+issue_id+({get_issue:"",get_issue_comments:"/comments",get_issue_timeline:"/timeline",get_issue_children:"/children",get_issue_labels:"/labels",get_issue_wakeups:"/wakeups",get_issue_system_wakeups:"/system-wakeups",get_issue_runs:"/runs",get_issue_usage:"/usage",get_active_task:"/active-task"}[name]);
         const q=new URLSearchParams({view:view??(oauth||fields!==undefined?"compact":"full")});
         for(const [k,v] of Object.entries({format,delivery,fields,limit,offset}))if(v!==undefined)q.set(k,String(v));
         return await request("/api/v1"+path+"?"+q);

@@ -21,7 +21,7 @@ Multica Cloud API (configured workspace/project)
 
 Prerequisites:
 
-- Deployed Multica-MCP v0.3.1 or later with a functioning `/mcp/oauth` endpoint, HTTPS, `ENABLE_OAUTH=true`, `OAUTH_RESOURCE`, `OAUTH_ISSUER`, `OAUTH_JWKS_URL` and `OAUTH_SUBJECT` configured. The original four gateway secrets remain unchanged.
+- Deployed Multica-MCP with a functioning `/mcp/oauth` endpoint, HTTPS, `ENABLE_OAUTH=true`, `OAUTH_RESOURCE`, `OAUTH_ISSUER`, `OAUTH_JWKS_URL`, `OAUTH_SUBJECT` and `OAUTH_CLIENT_ID` configured. The original four gateway secrets remain unchanged.
 - An Auth0 API with **Identifier exactly equal to** `https://YOUR-WORKER.example/mcp/oauth`, RS256, and delegated `multica:read` permission. Configure the issuer's RFC 8707 resource-parameter compatibility as required by the deployed gateway. See the detailed [Auth0 setup runbook](chatgpt-integration.md).
 - An authorized Auth0 login identity matching the Worker's pinned `OAUTH_SUBJECT`. The Auth0 Dashboard administrator is not automatically the application login user.
 - A Gemini account that **actually displays** **Settings → Connected Apps → Custom apps → Add a custom app**. Google currently documents eligibility limitations (personal account, age, geography, history, language); actual feature availability may differ. Do not infer lack of Connected Apps support merely because `gemini.google.com/devmode` is unavailable.

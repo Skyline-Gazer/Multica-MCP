@@ -10,3 +10,6 @@ MCP_ACCESS_TOKEN=replace-me
 # OAUTH_ISSUER=https://your-issuer.example/
 # OAUTH_JWKS_URL=https://your-issuer.example/.well-known/jwks.json
 # OAUTH_SUBJECT=owner-subject-from-issuer
+
+# Required when ENABLE_OAUTH=true: exact OAuth application client ID (JWT azp/client_id)
+OAUTH_CLIENT_ID=your-trusted-oauth-client-id

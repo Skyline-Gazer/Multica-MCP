@@ -10,10 +10,11 @@ const Reply=MFResponse??Response;
 const cfg=JSON.parse(readFileSync("wrangler.jsonc","utf8"));
 const P="11111111-1111-4111-8111-111111111111",I="33333333-3333-4333-8333-333333333333";
 const key="a".repeat(64),pat="mul_test_dummy_only",origin="https://gateway.test",issuer="https://identity.test/",resource=origin+"/mcp/oauth";
-const bindings={MULTICA_PAT:pat,MULTICA_WORKSPACE_ID:"example-team",MULTICA_PROJECT_ID:P,MCP_ACCESS_TOKEN:key,ENABLE_OAUTH:"true",OAUTH_RESOURCE:resource,OAUTH_ISSUER:issuer,OAUTH_JWKS_URL:issuer+".well-known/jwks.json",OAUTH_SUBJECT:"owner"};
+const clientId="test-client";
+const bindings={MULTICA_PAT:pat,MULTICA_WORKSPACE_ID:"example-team",MULTICA_PROJECT_ID:P,MCP_ACCESS_TOKEN:key,ENABLE_OAUTH:"true",OAUTH_RESOURCE:resource,OAUTH_ISSUER:issuer,OAUTH_JWKS_URL:issuer+".well-known/jwks.json",OAUTH_SUBJECT:"owner",OAUTH_CLIENT_ID:clientId};
 const {publicKey,privateKey}=await generateKeyPair("RS256",{extractable:true});
 const jwk={...await exportJWK(publicKey),kid:"test-key",alg:"RS256",use:"sig"};
-const sign=async(sub="owner",scope="multica:read",aud=resource)=>new SignJWT({scope}).setProtectedHeader({alg:"RS256",kid:"test-key",typ:"at+jwt"}).setIssuer(issuer).setSubject(sub).setAudience(aud).setIssuedAt().setExpirationTime("5m").sign(privateKey);
+const sign=async(sub="owner",scope="multica:read",aud=resource)=>new SignJWT({scope,azp:clientId}).setProtectedHeader({alg:"RS256",kid:"test-key",typ:"at+jwt"}).setIssuer(issuer).setSubject(sub).setAudience(aud).setIssuedAt().setExpirationTime("5m").sign(privateKey);
 const token=await sign();
 let upstream=0,jwks=0;
 const json=x=>new Reply(JSON.stringify(x),{headers:{"content-type":"application/json"}});
@@ -34,6 +35,8 @@ const handler=async request=>{
  if(u.pathname==="/api/issues/"+I+"/timeline")return json({timeline:[{id:I,type:"updated"}]});
 if(u.pathname==="/api/issues/"+I+"/children")return json({data:[{id:I,project_id:P,title:"Child"}]});
  if(u.pathname==="/api/issues/"+I+"/labels")return json({labels:[{id:I,name:"priority"}]});
+ if(u.pathname==="/api/issues/"+I+"/wakeups")return json({wakeups:[{id:I,issue_id:I,enabled:false,fire_count:2}]});
+ if(u.pathname==="/api/issues/"+I+"/system-wakeups")return json({wakeups:[]});
  if(u.pathname==="/api/issues/"+I+"/active-task")return json({tasks:[]});
  return new Reply("unexpected",{status:404});
 };
@@ -76,7 +79,7 @@ try{
   assert.equal(init.serverInfo.name,"multica-mcp");
   const version=init.protocolVersion;
   const listing=await result(await rpc(path,bearer,"tools/list",{},version));
-  assert.deepEqual(listing.tools.map(x=>x.name).sort(),["fetch_resource","get_active_task","get_issue_timeline","get_issue_children","get_issue_labels","get_issue","get_issue_comments","get_issue_runs","get_issue_usage","list_issues","list_projects"].sort());
+  assert.deepEqual(listing.tools.map(x=>x.name).sort(),["fetch_resource","get_active_task","get_issue_timeline","get_issue_children","get_issue_labels","get_issue_wakeups","get_issue_system_wakeups","get_issue","get_issue_comments","get_issue_runs","get_issue_usage","list_issues","list_projects"].sort());
   for(const t of listing.tools){assert.equal(t.annotations.readOnlyHint,true);assert.equal(t.annotations.destructiveHint,false);}
   if(path.endsWith("/oauth"))for(const t of listing.tools)assert.deepEqual(t._meta?.securitySchemes,[{type:"oauth2",scopes:["multica:read"]}]);
   const call=async(name,args)=>{const v=await result(await rpc(path,bearer,"tools/call",{name,arguments:args},version));assert.ok(!v.isError,JSON.stringify(v).slice(0,500));return v.content[0].text;};
@@ -94,6 +97,8 @@ try{
   assert.equal(labels.data[0].name,"priority");
   const children=JSON.parse(await call("get_issue_children",{issue_id:I,view:"compact"}));
   assert.equal(children.data[0].id,I);
+  const wakeups=JSON.parse(await call("get_issue_wakeups",{issue_id:I,view:"compact"}));
+  assert.equal(wakeups.data[0].enabled,false);
   const idle=JSON.parse(await call("get_active_task",{issue_id:I,view:"compact"}));
   assert.deepEqual(idle.data,[]);
   console.log("MCP_TRANSPORT_PASS "+path+" protocol="+version);

@@ -12,6 +12,8 @@ export const routes = Object.freeze([
   {path:"/issues/{issue_id}/timeline", operation:"get_issue_timeline", fields:["action","id","issue_id","title","name","status","state","created_at","updated_at","content","type"]},
   {path:"/issues/{issue_id}/children", operation:"get_issue_children", fields:["id","issue_id","title","name","status","state","created_at","updated_at","content","type"]},
   {path:"/issues/{issue_id}/labels", operation:"get_issue_labels", fields:["id","issue_id","title","name","status","state","created_at","updated_at","content","type"]},
+  {path:"/issues/{issue_id}/wakeups", operation:"get_issue_wakeups", fields:["id","issue_id","enabled","condition","target","fire_count","revision","created_at","updated_at"]},
+  {path:"/issues/{issue_id}/system-wakeups", operation:"get_issue_system_wakeups", fields:["id","issue_id","enabled","condition","target","fire_count","revision","created_at","updated_at"]},
   {path:"/issues/{issue_id}/active-task", operation:"get_active_task", fields:["id","status","state","model","provider","started_at","updated_at"]}
 ]);
 
@@ -84,7 +86,7 @@ function compact(data,route,fields) {
     if(!Array.isArray(data.tasks))throw Error("unsupported_compact_shape");
     return data.tasks.map(x=>selectRecord(x,fields));
   }
-  const keys={get_issue_timeline:["timeline","entries","items","data"],get_issue_children:["issues","children","items","data"],get_issue_labels:["labels","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
+  const keys={get_issue_timeline:["timeline","entries","items","data"],get_issue_children:["issues","children","items","data"],get_issue_labels:["labels","items","data"],get_issue_wakeups:["wakeups","items","data"],get_issue_system_wakeups:["wakeups","system_wakeups","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
   for(const key of keys) {
     if(!Object.hasOwn(data,key))continue;
     let value=data[key];
