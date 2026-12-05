@@ -17,6 +17,17 @@ The engineering remediation is complete in open PRs. No production deployment, A
 | WP-05 Review | DONE | All review threads resolved with fix commits/tests; latest-head `test` pass; Devin/Sourcery pass; CodeRabbit quota-skipped (not counted as pass) |
 | WP-06 Convergence | DONE in PR #38 | Branch/issue/PR classification; no deletions |
 
+## Latest-head evidence
+
+| PR | Head | `test` | Devin | Sourcery | CodeRabbit | Threads |
+|---|---|---|---|---|---|---|
+| #33 | `f1f8d46` | pass (47540575521) | pass | pass | skipping (quota) | 0 |
+| #34 | `06a4214d` | pass (47541077300) | pass | pass | skipping (quota) | 0 |
+| #36 | `6fd1154` | pass (47540606904) | pass | pass | skipping (quota) | 0 |
+| #38 | `271cb95d` | pass (47541134825) | pass | pass | skipping (quota) | 0 |
+
+CodeRabbit quota skips are recorded, not counted as PASS.
+
 ## What is proven
 
 - The live smoke now performs actual MCP `tools/call` operations and distinguishes PASS/FAIL/BLOCKED/PARTIAL.
