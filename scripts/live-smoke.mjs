@@ -185,7 +185,7 @@ async function run() {
   if (!sameSet(restIssueIds, mcpIssueIds)) throw new SmokeFailure("REST and MCP issue lists differ");
 
   const tsv = await callTool("list_issues", { view: "compact", format: "tsv", fields: "identifier,status" });
-  validateTsv(tsv);
+  if (restIssueIds.size) validateTsv(tsv);
 
   const issueId = [...restIssueIds][0] ?? [...mcpIssueIds][0];
   if (!issueId) throw new FixtureRequired("no issue available for issue-scoped tools");

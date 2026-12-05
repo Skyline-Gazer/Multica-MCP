@@ -61,7 +61,10 @@ function startGateway(mode) {
             }
             if (name === "get_issue") return JSON.stringify({ data: { id: I } });
             if (name === "get_issue_comments") return args?.delivery === "reference" ? JSON.stringify({ resource: { url: "/api/v1/resources/abc.json" } }) : JSON.stringify({ data: [] });
-            if (name === "fetch_resource") return mode === "refText" ? "not-json" : JSON.stringify({ data: [] });
+            if (name === "fetch_resource") {
+              if (args?.url !== "/api/v1/resources/abc.json") return JSON.stringify({ error: "bad_url" });
+              return mode === "refText" ? "not-json" : JSON.stringify({ data: [] });
+            }
             return JSON.stringify({ data: [] });
           })();
           return reply({ content: [{ type: "text", text }] });
