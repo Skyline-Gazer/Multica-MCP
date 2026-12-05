@@ -49,7 +49,7 @@ const descriptions={
   get_issue_system_wakeups:"Read system wakeups for an issue.",
   get_active_task:"Read active task for an issue."
 };
-const safeError=/^(Multica API HTTP \d+|Adapter not configured|Issue outside allowed project or unsupported shape|Unexpected issue project or response shape; refusing data|Unsupported upstream list shape; qualification required|Upstream response exceeds 512 KiB; use narrower query|Expected full issue UUID|Invalid pagination|Invalid upstream JSON|Missing upstream body)$/;
+const safeError=/^(Multica API HTTP \d+|Adapter not configured|Issue outside allowed project or unsupported shape|Project outside configured scope|Unexpected project record or response shape; refusing data|Unsupported upstream MCP server shape|Unsupported upstream list shape; qualification required|Upstream response exceeds 512 KiB; use narrower query|Expected full issue UUID|Invalid pagination|Invalid upstream JSON|Missing upstream body)$/;
 function serverFor(env,oauth=false){
   const authMeta=oauth?{_meta:{securitySchemes:[{type:"oauth2",scopes:[READ_SCOPE]}]}}:{};
   const server=new McpServer({name:"multica-mcp",version:"0.3.1"});

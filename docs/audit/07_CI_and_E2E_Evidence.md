@@ -20,13 +20,13 @@ Each row is the latest candidate HEAD at merge time. Two `test` entries exist be
 
 Merge commits: #6 `d9aa6aa`, #8 `fd44a20`, #9 `af7c3e4`, #10 `088d8af`, #11 `aa2368b`, #12 `550f29b`, #13 `4b06361`, #14 `73ad7eb`, #15 `464c29a`.
 
-Dev integration candidate: `e5442b409572b827f70e7fee4bd36acb5546cf8c`; push CI `test` success: https://github.com/Skyline-Gazer/Multica-MCP/actions/runs/47517594386/job/145666490964.
+Dev integration candidate: `a2c8e55ae6ee374a4a8e9cdfbc398268f3175538`; push CI `test` success: https://github.com/Skyline-Gazer/Multica-MCP/actions/runs/47517594386/job/145666490964.
 
 ## 2. What CI covers
 
 The `test` job runs on Node 24 and executes:
 
-1. `npm install --no-audit --no-fund` (lockfile migration is a separate, reviewed change).
+1. `npm ci --no-audit --no-fund` against the committed `package-lock.json`.
 2. `npm test` — unit tests for core, REST, delivery, OAuth and references.
 3. `node --check src/index.js`.
 4. `npm run build` — Wrangler dry-run bundle.
@@ -57,6 +57,8 @@ The `test` job runs on Node 24 and executes:
 - No live PASS is claimed.
 - `ALIGNED_VERIFIED` is 0 because live evidence is required by the definition.
 - Mock/CI success proves code paths, not upstream compatibility.
+
+A runnable live check is committed at `scripts/live-smoke.mjs` (`npm run test:live`). Without credentials it exits `LIVE_SMOKE_BLOCKED` with code 2 and prints no secret values. With credentials it checks diagnostics, an issue list and MCP initialize/tools-list.
 
 To unblock, the Owner must provide one of:
 

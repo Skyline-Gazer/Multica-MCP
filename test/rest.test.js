@@ -183,6 +183,12 @@ test("compact envelopes accept labels, activity, metadata and duplicates",async(
  assert.equal(selected.status,502);
 });
 
+test("MCP server compact reads tolerate optional fields",async()=>{
+ const data={servers:[{id:I,name:"local",command:"npx"},{id:I,name:"remote",url:"https://mcp.example/x"}]};
+ const r=await handleRest(req("/api/v1/agents/"+I+"/mcp-servers?fields=url"),env,async()=>Response.json(data));
+ assert.equal(r.status,200);assert.deepEqual((await r.json()).data,[{},{url:"https://mcp.example/x"}]);
+});
+
 test("catalogs are unpaginated and duplicate reads stay project-scoped",async()=>{
  const catalog=await (await handleRest(req("/api/v1/agents"),env,async()=>Response.json({items:[{id:I,name:"Fixture"}]}))).json();
  assert.deepEqual(catalog.data.items,[{id:I,name:"Fixture"}]);assert.match(catalog.data.pagination,/ignores/);

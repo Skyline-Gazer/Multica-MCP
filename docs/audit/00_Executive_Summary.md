@@ -1,6 +1,6 @@
 # Executive Summary — Official Multica Documentation Audit
 
-Date: 2026-12-05. Repository: `Skyline-Gazer/Multica-MCP`. Integration branch: `dev` at `e5442b409572b827f70e7fee4bd36acb5546cf8c` (after PR #15 and all read-parity PRs).
+Date: 2026-12-05. Repository: `Skyline-Gazer/Multica-MCP`. Integration branch: `dev` at `a2c8e55ae6ee374a4a8e9cdfbc398268f3175538` (after PR #15 and all read-parity PRs).
 
 ## 1. What was audited
 
@@ -25,7 +25,7 @@ Community gateway features (this project's own MCP transport and OAuth resource 
 | Capabilities applicable to this read-only gateway | 71 |
 | Capabilities classified native-only | 53 |
 | Capabilities classified out of scope | 39 |
-| Capability rows carrying documented HTTP examples | 2 (`ISS-02`, `AUTH-03`; three endpoint examples) |
+| Capability rows carrying documented HTTP examples | 2 (`ISS-02`: `GET /api/issues`; `AUTH-03`: `GET /api/me` plus the PAT/workspace header pattern) |
 | Capability rows with no documented HTTP endpoint | 161 |
 | Capabilities with unresolved `UNKNOWN` status | 0 |
 
@@ -44,7 +44,7 @@ The three documented HTTP examples are `GET /api/me`, `GET /api/issues` and the 
 | `PARTIAL` | 7 | 7 |
 | `DOCUMENTED_CAPABILITY_TRANSPORT_UNDOCUMENTED` | 0 | 33 |
 | Missing | 59 | 26 |
-| CI-covered among implemented | 10/10 | 45/45 |
+| CI-covered among implemented (tool registration + smoke) | 10/10 | 45/45 |
 | Live-verified this round | 0 | 0 |
 | REST coverage of applicable reads | 14.1% | 63.4% |
 | MCP coverage of applicable reads | 12.7% | 62.0% |

@@ -17,7 +17,7 @@ Counts are recomputable from the TSVs; see `00_Executive_Summary.md` for the for
 
 ## 2. Quantified baseline and candidate
 
-| Metric | main `b48e560` | dev `73ad7eb` |
+| Metric | main `b48e560` | dev `a2c8e55` |
 |---|---:|---:|
 | Deduplicated official capabilities | 163 | 163 |
 | Applicable read capabilities | 71 | 71 |
@@ -98,4 +98,5 @@ All of these are `DOCUMENTED_CAPABILITY_TRANSPORT_UNDOCUMENTED`: the product beh
 
 - No official page documents a general HTTP API reference; only three endpoint examples are shown. Every additional route is a community mapping whose response shape, pagination and permissions need live qualification.
 - No page states a product version, so version-specific behavior cannot be pinned.
+- Issue moves during a subresource read remain a best-effort TOCTOU window: the gateway checks the issue before and after the read, but if another actor moves it out and back between those checks, the subresource cannot be proven scoped. The upstream API offers no atomic project-scoped subresource read. This is documented, not hidden.
 - `UNKNOWN` was not used for any row: every audited capability has a documentation page and section. Transport absence is recorded explicitly instead of being converted into a negative product claim.

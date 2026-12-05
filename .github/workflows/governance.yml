@@ -8,7 +8,7 @@ permissions:
   statuses: read
   checks: read
 concurrency:
-  group: governance-${{ github.event.pull_request.number }}
+  group: governance-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: true
 jobs:
   branch-route:

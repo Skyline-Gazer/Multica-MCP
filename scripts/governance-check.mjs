@@ -58,8 +58,8 @@ if (mode === "review-closure") {
 
     // Devin Review is enabled repository-wide. pending/skipped/neutral are not approval.
     const statuses = JSON.parse(
-      gh(["api", "--paginate", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`])
-    );
+      gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`])
+    ).flat();
     const devin = statuses.find(item => item.context === "Devin Review");
     if (!devin) fail("Devin Review has not reported on the current head");
     else if (devin.state !== "success") fail(`Devin Review state is ${devin.state}`);
@@ -68,8 +68,11 @@ if (mode === "review-closure") {
       if (!expected.test(devin.target_url ?? "")) fail(`Devin Review status target is not this PR: ${devin.target_url ?? "missing"}`);
     }
 
-    // Re-read after the checks so a head advance cannot slip through.
+    // Re-read after the checks so a head or status advance cannot slip through.
     if (pull().head.sha !== eventSha) fail("PR head advanced while governance checks were running");
+    const latest = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`]))
+      .flat().find(item => item.context === "Devin Review");
+    if (!latest || latest.state !== "success") fail(`Devin Review changed to ${latest?.state ?? "absent"} while checks were running`);
   }
 }
 

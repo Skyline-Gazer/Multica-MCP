@@ -4,7 +4,7 @@ import { formats, deliveries, issueReference, readReference, serialize, contentT
 export const routes = Object.freeze([
   {path:"/agents/{resource_id}", operation:"get_agent", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
   {path:"/agents/{resource_id}/skills", operation:"get_agent_skills", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
-  {path:"/agents/{resource_id}/mcp-servers", operation:"get_agent_mcp_servers", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/agents/{resource_id}/mcp-servers", operation:"get_agent_mcp_servers", fields:["id","name","title","type","url","command","status","state","version","enabled","created_at","updated_at"]},
   {path:"/agents/{resource_id}/labels", operation:"get_agent_labels", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
   {path:"/skills/{resource_id}", operation:"get_skill", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
   {path:"/skills/{resource_id}/files", operation:"get_skill_files", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
@@ -150,7 +150,12 @@ function compact(data,route,fields,explicit=false) {
     if(!Array.isArray(entries))throw Error("unsupported_compact_shape");
     return {items:entries.map(x=>selectRecord(x,fields)),next_cursor:data?.next_cursor};
   }
-  const keys={get_squad_briefs:["briefs","items","data"],get_agent_labels:["labels","items","data"],get_skill_labels:["labels","items","data"],get_agent_skills:["skills","items","data"],get_skill_files:["files","items","data"],get_skill_versions:["versions","items","data"],get_project_progress:["progress","items","data"],get_project_activity:["entries","activity","items","data"],get_project_members:["members","items","data"],get_project_resources:["resources","items","data"],get_issue_metadata:["metadata","items","data"],get_issue_environments:["environments","items","data"],get_issue_pull_requests:["pull_requests","items","data"],get_issue_duplicates:["duplicates","items","data"],get_issue_pinned_comments:["pinned_comments","items","data"],get_issue_subscribers:["subscribers","items","data"],get_issue_timeline:["timeline","entries","items","data"],get_issue_children:["issues","children","items","data"],get_issue_labels:["labels","items","data"],get_issue_wakeups:["wakeups","items","data"],get_issue_system_wakeups:["wakeups","system_wakeups","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"],list_agents:["agents","items","data"],list_skills:["skills","items","data"],list_workflows:["workflows","items","data"],list_runtimes:["runtimes","items","data"],list_squads:["squads","items","data"],list_issue_statuses:["statuses","items","data"]}[route.operation]??[];
+  if(route.operation==="get_agent_mcp_servers"){
+    const rows=data?.servers??data?.items??data?.data??data;
+    const project=record=>{try{return selectRecord(record,fields);}catch{return {};}};
+    return Array.isArray(rows)?rows.map(project):project(rows);
+  }
+  const keys={get_squad_briefs:["briefs","items","data"],get_agent_mcp_servers:["servers","items","data"],get_agent_labels:["labels","items","data"],get_skill_labels:["labels","items","data"],get_agent_skills:["skills","items","data"],get_skill_files:["files","items","data"],get_skill_versions:["versions","items","data"],get_project_progress:["progress","items","data"],get_project_activity:["entries","activity","items","data"],get_project_members:["members","items","data"],get_project_resources:["resources","items","data"],get_issue_metadata:["metadata","items","data"],get_issue_environments:["environments","items","data"],get_issue_pull_requests:["pull_requests","items","data"],get_issue_duplicates:["duplicates","items","data"],get_issue_pinned_comments:["pinned_comments","items","data"],get_issue_subscribers:["subscribers","items","data"],get_issue_timeline:["timeline","entries","items","data"],get_issue_children:["issues","children","items","data"],get_issue_labels:["labels","items","data"],get_issue_wakeups:["wakeups","items","data"],get_issue_system_wakeups:["wakeups","system_wakeups","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"],list_agents:["agents","items","data"],list_skills:["skills","items","data"],list_workflows:["workflows","items","data"],list_runtimes:["runtimes","items","data"],list_squads:["squads","items","data"],list_issue_statuses:["statuses","items","data"]}[route.operation]??[];
   for(const key of keys) {
     if(!Object.hasOwn(data,key))continue;
     let value=data[key];
@@ -240,7 +245,7 @@ export async function handleRest(request,env,fetcher=workerFetch) {
 
   } catch(e) {
     const msg=e?.message??"";
-    if(msg==="Issue outside allowed project or unsupported shape"||msg==="Unexpected issue project or response shape; refusing data")return error("scope_or_shape_denied",403);
+    if(msg==="Issue outside allowed project or unsupported shape"||msg==="Unexpected issue project or response shape; refusing data"||msg==="Unexpected project record or response shape; refusing data")return error("scope_or_shape_denied",403);
     if(msg==="Multica API HTTP 429")return response({error:"upstream_rate_limited",upstream_status:429},503);
     if(msg==="Project outside configured scope")return error("scope_denied",403);
     if(msg==="response_too_large")return error("response_too_large",502);

@@ -152,6 +152,8 @@ Set these optional Worker variables/secrets:
 | OAUTH_SUBJECT | Exact intended owner's provider subject (store as a secret) |
 | OAUTH_CLIENT_ID | One or more OAuth client IDs allowed to obtain tokens for this resource, comma-separated for ChatGPT and Gemini; every present azp/client_id claim must match one entry |
 
+**Upgrade note:** an existing OAuth deployment must set `OAUTH_CLIENT_ID` before deploying this version; without it, OAuth discovery and `/mcp/oauth` return 503 rather than accepting unpinned clients.
+
 OAuth stays off unless explicitly enabled. The public discovery endpoint /.well-known/oauth-protected-resource/mcp/oauth exposes only issuer, resource and scope. All MCP requests require a validated access token; anonymous requests receive a 401 discovery challenge. REST and legacy MCP still require the original bearer. Tokens are not passed upstream. There is no new storage binding. JWT access tokens remain valid until expiry unless the owner/configuration is changed; configure short token lifetimes and provider revocation policies.
 
 In ChatGPT Plugins, if your account/workspace offers Add custom MCP server, enter the /mcp/oauth URL, choose OAuth and the provider-supported client registration mode; copy the actual callback URI displayed by ChatGPT to the provider configuration. Install/test the resulting plugin, then verify list_issues with compact TSV, full comments on demand, and fetch_resource. Personal plugin creation does not guarantee remote MCP connection eligibility. See [OpenAI connection requirements](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) and [OAuth integration](https://developers.openai.com/plugins/build/auth). If the connection option is absent, do not weaken authentication. A single-owner ChatGPT connection has passed real project, issue-list and empty active-task reads. Follow the [step-by-step Auth0 and ChatGPT runbook](docs/chatgpt-integration.md); this is not a guarantee of eligibility or interoperability for every account.
@@ -190,7 +192,7 @@ Results include an observation timestamp. Data is an upstream snapshot, not a li
 
 ## Local development and CLI deployment
 
-Requires Node.js 22+ and npm.
+Requires Node.js 22.18+ and npm.
 
 ```sh
 git clone https://github.com/Skyline-Gazer/Multica-MCP.git
