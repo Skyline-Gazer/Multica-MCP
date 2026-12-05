@@ -44,9 +44,9 @@ for (const row of rows) {
   }
   const matrixRoute = routeKey(row.route);
   if (row.tool === "fetch_resource") {
-    if (matrixRoute !== "/resources/{id}") errors.push(`${row.matrix_id}: fetch_resource must use the exact resource template`);
+    if (row.route !== "/api/v1/resources/{reference}") errors.push(`${row.matrix_id}: fetch_resource must use /api/v1/resources/{reference}`);
   } else if (row.tool === "diagnostics") {
-    if (matrixRoute !== "/diagnostics") errors.push(`${row.matrix_id}: diagnostics must use /api/v1/diagnostics`);
+    if (row.route !== "/api/v1/diagnostics?probe=upstream") errors.push(`${row.matrix_id}: diagnostics must use /api/v1/diagnostics?probe=upstream`);
   } else {
     const expected = routeEntries.filter(entry => entry.operation === row.tool).map(entry => entry.route);
     if (!expected.includes(matrixRoute)) errors.push(`${row.matrix_id}: route ${row.route} is not registered for ${row.tool}`);
