@@ -8,7 +8,6 @@ import { OAUTH_PATH, METADATA_PATH, READ_SCOPE, oauthGuard, oauthMetadata } from
 
 const descriptions={
   get_agent:"Read get agent from configured workspace.",
-  get_agent_tasks:"Read get agent tasks from configured workspace.",
   get_agent_skills:"Read get agent skills from configured workspace.",
   get_agent_mcp_servers:"Read get agent mcp servers from configured workspace.",
   get_agent_labels:"Read get agent labels from configured workspace.",
@@ -46,7 +45,7 @@ function serverFor(env,oauth=false){
       try {
         const {view,format,delivery,fields,issue_id,resource_id,limit,offset}=args;
         if(!oauth&&view===undefined&&format===undefined&&delivery===undefined&&fields===undefined)return {content:[{type:"text",text:JSON.stringify(await execute(name,args,env))}]};
-        const detailPaths={"get_agent":"/agents/{id}","get_agent_tasks":"/agents/{id}/tasks","get_agent_skills":"/agents/{id}/skills","get_agent_mcp_servers":"/agents/{id}/mcp-servers","get_agent_labels":"/agents/{id}/labels","get_skill":"/skills/{id}","get_skill_files":"/skills/{id}/files","get_skill_versions":"/skills/{id}/versions","get_skill_labels":"/skills/{id}/labels","get_workflow":"/issue-workflows/{id}","get_squad":"/squads/{id}","get_squad_members":"/squads/{id}/members","get_squad_briefs":"/squads/{id}/briefs"};
+        const detailPaths={"get_agent":"/agents/{id}","get_agent_skills":"/agents/{id}/skills","get_agent_mcp_servers":"/agents/{id}/mcp-servers","get_agent_labels":"/agents/{id}/labels","get_skill":"/skills/{id}","get_skill_files":"/skills/{id}/files","get_skill_versions":"/skills/{id}/versions","get_skill_labels":"/skills/{id}/labels","get_workflow":"/issue-workflows/{id}","get_squad":"/squads/{id}","get_squad_members":"/squads/{id}/members","get_squad_briefs":"/squads/{id}/briefs"};
         const path=detailPaths[name]?detailPaths[name].replace("{id}",resource_id):name==="list_projects"?"/projects":name==="list_issues"?"/issues":"/issues/"+issue_id+({get_issue:"",get_issue_comments:"/comments",get_issue_runs:"/runs",get_issue_usage:"/usage",get_active_task:"/active-task"}[name]);
         const q=new URLSearchParams({view:view??(oauth||fields!==undefined?"compact":"full")});
         for(const [k,v] of Object.entries({format,delivery,fields,limit,offset}))if(v!==undefined)q.set(k,String(v));

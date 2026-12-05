@@ -10,7 +10,6 @@ export const operations = Object.freeze({
   get_issue_runs: "/task-runs",
   get_issue_usage: "/usage",
   get_agent: "/api/agents/{id}",
-  get_agent_tasks: "/api/agents/{id}/tasks",
   get_agent_skills: "/api/agents/{id}/skills",
   get_agent_mcp_servers: "/api/agents/{id}/mcp-servers",
   get_agent_labels: "/api/agents/{id}/labels",
@@ -130,10 +129,9 @@ export async function execute(name, args, env, fetcher=workerFetch) {
   const checkProject=p=>typeof p==="string" && p.toLowerCase()===project;
   const get=(path,params)=>readUpstream(env,fetcher,path,params);
   let data;
-  if(["get_agent","get_agent_tasks","get_agent_skills","get_agent_mcp_servers","get_agent_labels","get_skill","get_skill_files","get_skill_versions","get_skill_labels","get_workflow","get_squad","get_squad_members","get_squad_briefs"].includes(name)) {
+  if(["get_agent","get_agent_skills","get_agent_mcp_servers","get_agent_labels","get_skill","get_skill_files","get_skill_versions","get_skill_labels","get_workflow","get_squad","get_squad_members","get_squad_briefs"].includes(name)) {
     const id=args.resource_id;
     if(!isId(id))fail("Expected full resource UUID");
-    if(name==="get_agent_tasks")fail("Agent task history requires project scoping; unavailable until verified");
     data=await get(operations[name].replace("{id}",id));
   } else if(name==="list_projects") {
     data=rows(await get("/api/projects"),"projects").filter(p=>checkProject(p?.id));

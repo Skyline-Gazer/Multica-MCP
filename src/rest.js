@@ -3,7 +3,6 @@ import { formats, deliveries, issueReference, readReference, serialize, contentT
 
 export const routes = Object.freeze([
   {path:"/agents/{resource_id}", operation:"get_agent", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
-  {path:"/agents/{resource_id}/tasks", operation:"get_agent_tasks", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
   {path:"/agents/{resource_id}/skills", operation:"get_agent_skills", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
   {path:"/agents/{resource_id}/mcp-servers", operation:"get_agent_mcp_servers", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
   {path:"/agents/{resource_id}/labels", operation:"get_agent_labels", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
@@ -94,7 +93,7 @@ function compact(data,route,fields) {
     if(!Array.isArray(data.tasks))throw Error("unsupported_compact_shape");
     return data.tasks.map(x=>selectRecord(x,fields));
   }
-  const keys={get_squad_briefs:["briefs","items","data"],get_agent_tasks:["tasks","items","data"],get_agent_skills:["skills","items","data"],get_skill_files:["files","items","data"],get_skill_versions:["versions","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
+  const keys={get_squad_briefs:["briefs","items","data"],get_agent_skills:["skills","items","data"],get_skill_files:["files","items","data"],get_skill_versions:["versions","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
   for(const key of keys) {
     if(!Object.hasOwn(data,key))continue;
     const value=data[key];
