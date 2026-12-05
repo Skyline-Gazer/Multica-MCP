@@ -2,6 +2,12 @@ import { authorized, configured, configurationDiagnostics, validClientSecret, ex
 import { formats, deliveries, issueReference, readReference, serialize, contentTypes, byteLength, MAX_BYTES, TTL_SECONDS } from "./delivery.js";
 
 export const routes = Object.freeze([
+  {path:"/agents", operation:"list_agents", list:true, fields:["id","name","status","runtime_id","updated_at"]},
+  {path:"/skills", operation:"list_skills", list:true, fields:["id","name","title","version","updated_at"]},
+  {path:"/workflows", operation:"list_workflows", list:true, fields:["id","name","title","updated_at"]},
+  {path:"/runtimes", operation:"list_runtimes", list:true, fields:["id","name","status","updated_at"]},
+  {path:"/squads", operation:"list_squads", list:true, fields:["id","name","title","updated_at"]},
+  {path:"/issue-statuses", operation:"list_issue_statuses", list:true, fields:["id","name","type","updated_at"]},
   {path:"/projects", operation:"list_projects", fields:["id","title","name","status"]},
   {path:"/issues", operation:"list_issues", list:true, fields:["id","identifier","title","status","state","priority","updated_at","updatedAt"]},
   {path:"/project-snapshot", operation:"list_issues", list:true, snapshot:true, fields:["id","identifier","title","status","state","priority","updated_at","updatedAt"]},
