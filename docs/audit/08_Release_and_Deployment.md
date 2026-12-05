@@ -18,7 +18,7 @@
 | Governance merged | YES (#21, `6f3bbf4`) |
 | Lockfile merged | YES (#22, `e5442b4`) |
 | Audit docs merged | YES (#17, `249ae14`) |
-| Release review findings fixed | YES (#24 `a2c8e55`, #25 `e893d77`, #27 `4baca3b`) |
+| Release review findings fixed | YES (#24 `a2c8e55`, #25 `e893d77`, #27 `aad3a78`, #29 `48343d8`, #30 `4baca3b`) |
 | Candidate CI green on latest head | YES at `4baca3b` |
 | Review threads resolved | YES |
 | Live E2E | **BLOCKED** (no credentials) |
