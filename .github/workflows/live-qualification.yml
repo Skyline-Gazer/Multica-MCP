@@ -1,0 +1,39 @@
+name: Live Qualification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    environment: live-qualification
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          MCP_ACCESS_TOKEN: ${{ secrets.MCP_ACCESS_TOKEN }}
+        run: |
+          if [ -n "$GATEWAY_URL" ] && [ -n "$MCP_ACCESS_TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::LIVE_QUALIFICATION_BLOCKED missing protected environment credentials"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+  live:
+    needs: preflight
+    if: needs.preflight.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    environment: live-qualification
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci --no-audit --no-fund
+      - name: Live smoke
+        env:
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          MCP_ACCESS_TOKEN: ${{ secrets.MCP_ACCESS_TOKEN }}
+        run: npm run test:live
