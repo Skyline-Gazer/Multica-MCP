@@ -8,8 +8,7 @@ on:
     types: [opened, synchronize, reopened, edited, ready_for_review]
   pull_request_review:
     types: [submitted, dismissed]
-  pull_request_review_thread:
-    types: [resolved, unresolved]
+  workflow_dispatch:
 permissions:
   contents: read
   pull-requests: read

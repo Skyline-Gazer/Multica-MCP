@@ -27,7 +27,7 @@ The workflow now uses `pull_request`. It still checks out `scripts/governance-ch
 
 ## Re-evaluation
 
-The workflow re-runs on `pull_request_review` (submitted/dismissed) and `pull_request_review_thread` (resolved/unresolved) in addition to PR open/sync/edit/ready. Devin status completion alone does not emit a PR event; re-run the workflow or push after Devin reports. The review-closure job re-reads status and threads immediately before passing, so a late change fails rather than silently passing.
+The workflow re-runs on `pull_request` and `pull_request_review` (submitted/dismissed). GitHub does not expose thread resolution or commit-status completion as Actions triggers, so resolving a thread or Devin finishing does not automatically rerun the advisory check; use `workflow_dispatch` or push. The review-closure job re-reads status and threads immediately before passing, so a late change fails rather than silently passing. The advisory result may be stale until rerun; it is not a Required check.
 
 ## Required approval count
 
