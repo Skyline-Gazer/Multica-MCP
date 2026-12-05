@@ -19,6 +19,12 @@ const descriptions={
   get_issue_comments:"Read issue comments as returned by upstream; thread completeness is unverified.",
   get_issue_runs:"Read issue run history.",
   get_issue_usage:"Read usage counters; unpriced counters do not establish zero cost.",
+  get_issue_metadata:"Read metadata for a scoped issue.",
+  get_issue_environments:"Read environments for a scoped issue.",
+  get_issue_pull_requests:"Read pull requests for a scoped issue.",
+  get_issue_duplicates:"Read duplicates for a scoped issue.",
+  get_issue_pinned_comments:"Read pinned comments for a scoped issue.",
+  get_issue_subscribers:"Read subscribers for a scoped issue.",
   get_issue_timeline:"Read scoped issue timeline.",
   get_issue_children:"Read scoped issue children.",
   get_issue_labels:"Read scoped issue labels.",
@@ -44,7 +50,7 @@ function serverFor(env,oauth=false){
         const {view,format,delivery,fields,issue_id,limit,offset}=args;
         if(!oauth&&view===undefined&&format===undefined&&delivery===undefined&&fields===undefined)return {content:[{type:"text",text:JSON.stringify(await execute(name,args,env))}]};
         const catalogPaths={"list_agents":"/agents","list_skills":"/skills","list_workflows":"/workflows","list_runtimes":"/runtimes","list_squads":"/squads","list_issue_statuses":"/issue-statuses"};
-        const path=catalogPaths[name]??(name==="list_projects"?"/projects":name==="list_issues"?"/issues":"/issues/"+issue_id+({get_issue:"",get_issue_comments:"/comments",get_issue_timeline:"/timeline",get_issue_children:"/children",get_issue_labels:"/labels",get_issue_wakeups:"/wakeups",get_issue_system_wakeups:"/system-wakeups",get_issue_runs:"/runs",get_issue_usage:"/usage",get_active_task:"/active-task"}[name]));
+        const path=catalogPaths[name]??(name==="list_projects"?"/projects":name==="list_issues"?"/issues":"/issues/"+issue_id+({get_issue:"",get_issue_comments:"/comments",get_issue_metadata:"/metadata",get_issue_environments:"/environments",get_issue_pull_requests:"/pull-requests",get_issue_duplicates:"/duplicates",get_issue_pinned_comments:"/pinned-comments",get_issue_subscribers:"/subscribers",get_issue_timeline:"/timeline",get_issue_children:"/children",get_issue_labels:"/labels",get_issue_wakeups:"/wakeups",get_issue_system_wakeups:"/system-wakeups",get_issue_runs:"/runs",get_issue_usage:"/usage",get_active_task:"/active-task"}[name]));
         const q=new URLSearchParams({view:view??(oauth||fields!==undefined?"compact":"full")});
         for(const [k,v] of Object.entries({format,delivery,fields,limit,offset}))if(v!==undefined)q.set(k,String(v));
         return await request("/api/v1"+path+"?"+q);
