@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Development branch | `dev` |
-| Frozen code candidate | `a2c8e55ae6ee374a4a8e9cdfbc398268f3175538` |
+| Frozen code candidate | `e893d7773824658957094e0e148c4a4ef80f1da9` |
 | Candidate CI | `test` success, run [47519481334](https://github.com/Skyline-Gazer/Multica-MCP/actions/runs/47519481334/job/145672375774) / [47519487135](https://github.com/Skyline-Gazer/Multica-MCP/actions/runs/47519487135/job/145672393574) |
 | Previous `main` | `b48e560ac921f37d2a62cac0ef287bd4a34e34ff` |
 | Release method | merge commit, `dev` → `main` PR |
@@ -18,8 +18,8 @@
 | Governance merged | YES (#21, `6f3bbf4`) |
 | Lockfile merged | YES (#22, `e5442b4`) |
 | Audit docs merged | YES (#17, `249ae14`) |
-| Release review findings fixed | YES (#24, `a2c8e55`) |
-| Candidate CI green on latest head | YES at `a2c8e55` |
+| Release review findings fixed | YES (#24, `e893d77`) |
+| Candidate CI green on latest head | YES at `e893d77` |
 | Review threads resolved | YES |
 | Live E2E | **BLOCKED** (no credentials) |
 | Deployment permission | Workers write is available to the authenticated Wrangler token |
