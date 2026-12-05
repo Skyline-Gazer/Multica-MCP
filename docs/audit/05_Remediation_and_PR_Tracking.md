@@ -49,3 +49,19 @@ No assertion was removed, no test was skipped, and no authentication requirement
 - All newly added routes are community mappings of documented product behavior; the official docs do not specify their HTTP contract. They remain `DOCUMENTED_CAPABILITY_TRANSPORT_UNDOCUMENTED` until live qualification.
 - Strict verified alignment is 0% without real credentials; this is a credential blocker, not a code pass.
 - CodeRabbit quota was exhausted for this round; Devin and Sourcery provided the actual bot review.
+
+## 6. Release review closure
+
+The first dev→main release review found nine issues across the full diff. They were fixed in PR #24 before release:
+
+1. OAuth accepted only one client ID, breaking a second connector. `OAUTH_CLIENT_ID` is now a comma-separated allowlist.
+2. Compact project progress rejected valid count records. Progress keys are allowlisted with a raw fallback.
+3. Compact squad briefs rejected `{briefs:[…]}`. Brief member fields are allowlisted.
+4. Agent/skill labels and project activity envelopes were not unwrapped. `labels` and `entries` are recognized.
+5. Issue metadata is an arbitrary scalar map. It is returned as a redacted map instead of being field-projected.
+6. Workspace catalogs ignored `limit`/`offset` upstream. Pagination parameters were removed and the result is marked `not_paginated`.
+7. Duplicate reads dropped the original issue. The full `duplicate_of` + `duplicates` object is returned.
+8. Duplicate relations could cross projects. Every related record is project-checked and fails closed.
+9. Agent `custom_args` could carry credentials, and machine/API token prefixes were not redacted. Both are redacted now.
+
+The advisory governance workflow was also changed to `pull_request_target` and the trusted base revision so a PR author cannot rewrite the gate that evaluates it.
