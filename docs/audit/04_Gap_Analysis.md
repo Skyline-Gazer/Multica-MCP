@@ -17,7 +17,7 @@ Counts are recomputable from the TSVs; see `00_Executive_Summary.md` for the for
 
 ## 2. Quantified baseline and candidate
 
-| Metric | main `b48e560` | dev `e893d77` |
+| Metric | main `b48e560` | dev `aad3a78` |
 |---|---:|---:|
 | Deduplicated official capabilities | 163 | 163 |
 | Applicable read capabilities | 71 | 71 |
