@@ -189,6 +189,18 @@ test("MCP server compact reads tolerate optional fields",async()=>{
  assert.equal(r.status,200);assert.deepEqual((await r.json()).data,[{},{url:"https://mcp.example/x"}]);
 });
 
+test("wrapped duplicates, activity, progress and bare MCP lists",async()=>{
+ const dup={items:[{id:I,project_id:P,title:"Dup",secret:"x"}]};
+ const dupRes=await handleRest(req("/api/v1/issues/"+I+"/duplicates?fields=id"),env,async u=>Response.json(u.pathname==="/api/issues/"+I?issue:dup));
+ assert.deepEqual((await dupRes.json()).data.duplicates,[{id:I}]);
+ const act=await handleRest(req("/api/v1/projects/"+P+"/activity"),env,async()=>Response.json({activity:[{id:P,action:"updated"}]}));
+ assert.equal((await act.json()).data.items[0].action,"updated");
+ const prog=await handleRest(req("/api/v1/projects/"+P+"/progress?fields=id"),env,async()=>Response.json({items:[{id:P,completed:1}]}));
+ assert.deepEqual((await prog.json()).data,[{id:P}]);
+ const bare=await handleRest(req("/api/v1/agents/"+I+"/mcp-servers?fields=url"),env,async()=>Response.json([{id:I,command:"x"},{id:I,url:"https://mcp.example/x"}]));
+ assert.deepEqual((await bare.json()).data,[{},{url:"https://mcp.example/x"}]);
+});
+
 test("catalogs are unpaginated and duplicate reads stay project-scoped",async()=>{
  const catalog=await (await handleRest(req("/api/v1/agents"),env,async()=>Response.json({items:[{id:I,name:"Fixture"}]}))).json();
  assert.deepEqual(catalog.data.items,[{id:I,name:"Fixture"}]);assert.match(catalog.data.pagination,/ignores/);
