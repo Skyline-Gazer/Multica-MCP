@@ -14,7 +14,7 @@ The engineering remediation is complete in open PRs. No production deployment, A
 | WP-02 E2E matrix | DONE in PR #34 | 43-row matrix; validator; manual protected workflow; no live triggered |
 | WP-03 Audit reconciliation | DONE in PR #38 | Counting units and labels reconciled; strict alignment unchanged at 0 |
 | WP-04 Governance | DONE with platform constraint in PR #36 | `pull_request_target` blocked; `pull_request` advisory gate; activation readiness |
-| WP-05 Review | IN PROGRESS | Latest-head CI/review evidence per PR |
+| WP-05 Review | DONE | All review threads resolved with fix commits/tests; latest-head `test` pass; Devin/Sourcery pass; CodeRabbit quota-skipped (not counted as pass) |
 | WP-06 Convergence | DONE in PR #38 | Branch/issue/PR classification; no deletions |
 
 ## What is proven
@@ -33,4 +33,4 @@ The engineering remediation is complete in open PRs. No production deployment, A
 
 ## Merge boundary
 
-PRs #33, #34, #36, #38 are `READY_FOR_OWNER_MERGE` after latest-head CI and review. They are not merged by the implementation agent.
+PRs #33, #34, #36, #38 are `READY_FOR_OWNER_MERGE` after latest-head CI and review. They are not merged by the implementation agent. Merge order: #33 (smoke), #34 (matrix/workflow), #36 (governance), then #38 (docs); #38 references files delivered by #34.
