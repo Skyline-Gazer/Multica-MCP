@@ -143,7 +143,7 @@ export async function handleRest(request,env,fetcher=workerFetch) {
   const path=url.pathname.slice(prefix.length);
   let match, route;
   for(const candidate of routes) {
-    const pattern="^"+candidate.path.replace("{issue_id}","([^/]+)").replace("{project_id}","([^/]+)").replace("{project_id}","([^/]+)")+"$";
+    const pattern="^"+candidate.path.replace("{issue_id}","([^/]+)").replace("{project_id}","([^/]+)")+"$";
     const m=path.match(new RegExp(pattern));
     if(m){match=m;route=candidate;break;}
   }
@@ -151,7 +151,7 @@ export async function handleRest(request,env,fetcher=workerFetch) {
   let parsed;
   try {parsed=parseQuery(url,route);} catch(e){return error(e.message==="invalid_fields"?"invalid_fields":"invalid_query",400);}
   if(match[1]) {
-    if(!isId(match[1]))return error("invalid_id",400);
+    if(!isId(match[1]))return error(route.path.includes("{project_id}")?"invalid_project_id":"invalid_issue_id",400);
     parsed.args[route.path.includes("{project_id}")?"project_id":"issue_id"]=match[1];
   }
   try {

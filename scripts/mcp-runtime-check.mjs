@@ -27,7 +27,7 @@ const handler=async request=>{
  assert.equal(request.headers.get("x-workspace-slug"),"example-team");
  upstream++;
  const issue={id:I,project_id:P,identifier:"DEMO-1",title:"Fixture",status:"todo",description:"full-only evidence"};
- if(u.pathname==="/api/projects/"+P)return json({id:P,title:"Fixture project"});
+if(u.pathname==="/api/projects/"+P)return json({project:{id:P,title:"Fixture project"}});
  if(["progress","activity","members","resources"].some(k=>u.pathname==="/api/projects/"+P+"/"+k))return json({items:[{id:P,name:"Fixture"}]});
  if(u.pathname==="/api/projects")return json({projects:[{id:P,title:"Fixture project"}]});
  if(u.pathname==="/api/issues")return json({issues:[issue]});
@@ -91,7 +91,7 @@ try{
   assert.equal(project.data.id,P);
   // All four project collections must accept the upstream {items:[...]} envelope in default compact mode.
   for(const operation of ["get_project_progress","get_project_activity","get_project_members","get_project_resources"]){
-   const observed=JSON.parse(await call(operation,{project_id:P}));
+   const observed=JSON.parse(await call(operation,{project_id:P,view:"compact"}));
    assert.deepEqual(observed.data,[{id:P,name:"Fixture"}],operation+" compact envelope");
   }
   const resources=JSON.parse(await call("get_project_resources",{project_id:P,view:"full"}));

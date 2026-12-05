@@ -129,6 +129,7 @@ export async function execute(name, args, env, fetcher=workerFetch) {
     if(name==="get_project") {
       const record=data?.project??data;
       if(!checkProject(record?.id))fail("Project outside configured scope");
+      data=record;
     }
   } else if(name==="list_projects") {
     data=rows(await get("/api/projects"),"projects").filter(p=>checkProject(p?.id));
