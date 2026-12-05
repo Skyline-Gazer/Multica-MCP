@@ -3,10 +3,14 @@
 // GATEWAY_URL, MCP_ACCESS_TOKEN, MULTICA_PAT are required.
 const base = process.env.GATEWAY_URL;
 const token = process.env.MCP_ACCESS_TOKEN;
-const required = { GATEWAY_URL: base, MCP_ACCESS_TOKEN: token, MULTICA_PAT: process.env.MULTICA_PAT };
+const required = { GATEWAY_URL: base, MCP_ACCESS_TOKEN: token };
 const missing = Object.entries(required).filter(([, value]) => !value).map(([key]) => key);
 if (missing.length) {
   console.error(`LIVE_SMOKE_BLOCKED missing ${missing.join(", ")}`);
+  process.exit(2);
+}
+if (!/^https:\/\//.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(base)) {
+  console.error("LIVE_SMOKE_BLOCKED GATEWAY_URL must be HTTPS (HTTP only for localhost)");
   process.exit(2);
 }
 const auth = { Authorization: "Bearer " + token, Accept: "application/json" };

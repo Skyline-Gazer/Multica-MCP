@@ -73,8 +73,8 @@ test("wrapped duplicate relations are project-checked",async()=>{
 
 test("agent MCP servers are projected and project collections stay scoped",async()=>{
  const r=await execute("get_agent_mcp_servers",{resource_id:I},env,async()=>json({servers:[{id:I,name:"srv",url:"https://mcp.example/path?token=secret#x",headers:{Authorization:"Bearer x"},custom_args:["--key","v"]}]}));
- assert.deepEqual(Object.keys(r.data[0]).sort(),["id","name","url"]);
- assert.equal(r.data[0].url,"https://mcp.example/path");
+ assert.deepEqual(Object.keys(r.data.servers[0]).sort(),["id","name","url"]);
+ assert.equal(r.data.servers[0].url,"https://mcp.example/path");
  const foreign={items:[{id:I,project_id:W,name:"foreign"}]};
  await assert.rejects(execute("get_project_members",{project_id:P},env,async()=>json(foreign)),/Unexpected project record/);
 });

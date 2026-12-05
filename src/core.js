@@ -81,7 +81,7 @@ function rows(data, key) {
   if (!Array.isArray(a)) fail("Unsupported upstream list shape; qualification required");
   return a;
 }
-const SAFE_MCP_KEYS=["id","name","type","url","command","enabled","created_at","updated_at"];
+const SAFE_MCP_KEYS=["id","name","title","type","url","command","status","state","version","enabled","created_at","updated_at"];
 function safeMcpServer(record) {
   if(!record||typeof record!=="object")fail("Unsupported upstream MCP server shape");
   const out={};
@@ -168,7 +168,12 @@ export async function execute(name, args, env, fetcher=workerFetch) {
     if(name==="get_agent_mcp_servers") {
       const servers=Array.isArray(data)?data:Array.isArray(data?.servers)?data.servers:Array.isArray(data?.items)?data.items:Array.isArray(data?.data)?data.data:data&&typeof data==="object"?[data]:null;
       if(!Array.isArray(servers))fail("Unsupported upstream MCP server shape");
-      data=servers.map(safeMcpServer);
+      const projected=servers.map(safeMcpServer);
+      if(Array.isArray(data))data={servers:projected};
+      else if(Array.isArray(data.servers))data={...data,servers:projected};
+      else if(Array.isArray(data.items))data={...data,items:projected};
+      else if(Array.isArray(data.data))data={...data,data:projected};
+      else data=projected[0];
     }
   } else if(name.startsWith("get_project")) {
     const id=args.project_id;
