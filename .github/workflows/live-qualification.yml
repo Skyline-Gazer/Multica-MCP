@@ -1,14 +1,28 @@
-name: Live Qualification
+name: Live Smoke (manual, not matrix qualification)
+# Manual smoke only. It does not update docs/audit/11_E2E_Qualification_Matrix.tsv.
+# The live-qualification environment must be created with required reviewers and
+# deployment branch restrictions before secrets are added.
 on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: live-qualification
+  cancel-in-progress: false
 jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trusted ref only
+        run: |
+          case "$GITHUB_REF_NAME" in
+            main|dev) ;;
+            *) echo "::error::LIVE_SMOKE_BLOCKED only main or dev may run with live credentials"; exit 1 ;;
+          esac
   preflight:
+    needs: guard
     runs-on: ubuntu-latest
     environment: live-qualification
-    outputs:
-      ready: ${{ steps.check.outputs.ready }}
     steps:
       - id: check
         env:
@@ -17,13 +31,14 @@ jobs:
         run: |
           if [ -n "$GATEWAY_URL" ] && [ -n "$MCP_ACCESS_TOKEN" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "LIVE_SMOKE_READY" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::notice::LIVE_QUALIFICATION_BLOCKED missing protected environment credentials"
-            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "LIVE_SMOKE_BLOCKED missing protected environment credentials" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::LIVE_SMOKE_BLOCKED missing protected environment credentials"
+            exit 1
           fi
   live:
     needs: preflight
-    if: needs.preflight.outputs.ready == 'true'
     runs-on: ubuntu-latest
     environment: live-qualification
     steps:
