@@ -2,6 +2,18 @@ import { authorized, configured, configurationDiagnostics, validClientSecret, ex
 import { formats, deliveries, issueReference, readReference, serialize, contentTypes, byteLength, MAX_BYTES, TTL_SECONDS } from "./delivery.js";
 
 export const routes = Object.freeze([
+  {path:"/agents/{resource_id}", operation:"get_agent", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/agents/{resource_id}/skills", operation:"get_agent_skills", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/agents/{resource_id}/mcp-servers", operation:"get_agent_mcp_servers", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/agents/{resource_id}/labels", operation:"get_agent_labels", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/skills/{resource_id}", operation:"get_skill", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/skills/{resource_id}/files", operation:"get_skill_files", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/skills/{resource_id}/versions", operation:"get_skill_versions", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/skills/{resource_id}/labels", operation:"get_skill_labels", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/issue-workflows/{resource_id}", operation:"get_workflow", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/squads/{resource_id}", operation:"get_squad", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/squads/{resource_id}/members", operation:"get_squad_members", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
+  {path:"/squads/{resource_id}/briefs", operation:"get_squad_briefs", fields:["id","name","title","status","state","version","enabled","created_at","updated_at"]},
   {path:"/projects/{project_id}", operation:"get_project", fields:["id","project_id","name","title","status","state","progress","updated_at","created_at"]},
   {path:"/projects/{project_id}/progress", operation:"get_project_progress", fields:["id","project_id","name","title","status","state","progress","updated_at","created_at"]},
   {path:"/projects/{project_id}/activity", operation:"get_project_activity", fields:["id","project_id","name","title","status","state","progress","updated_at","created_at"]},
@@ -103,7 +115,7 @@ function compact(data,route,fields) {
     if(!Array.isArray(data.tasks))throw Error("unsupported_compact_shape");
     return data.tasks.map(x=>selectRecord(x,fields));
   }
-  const keys={get_project_progress:["progress","items","data"],get_project_activity:["activity","items","data"],get_project_members:["members","items","data"],get_project_resources:["resources","items","data"],get_issue_metadata:["metadata","items","data"],get_issue_environments:["environments","items","data"],get_issue_pull_requests:["pull_requests","items","data"],get_issue_duplicates:["duplicates","items","data"],get_issue_pinned_comments:["pinned_comments","items","data"],get_issue_subscribers:["subscribers","items","data"],get_issue_timeline:["timeline","entries","items","data"],get_issue_children:["issues","children","items","data"],get_issue_labels:["labels","items","data"],get_issue_wakeups:["wakeups","items","data"],get_issue_system_wakeups:["wakeups","system_wakeups","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
+  const keys={get_squad_briefs:["briefs","items","data"],get_agent_skills:["skills","items","data"],get_skill_files:["files","items","data"],get_skill_versions:["versions","items","data"],get_project_progress:["progress","items","data"],get_project_activity:["activity","items","data"],get_project_members:["members","items","data"],get_project_resources:["resources","items","data"],get_issue_metadata:["metadata","items","data"],get_issue_environments:["environments","items","data"],get_issue_pull_requests:["pull_requests","items","data"],get_issue_duplicates:["duplicates","items","data"],get_issue_pinned_comments:["pinned_comments","items","data"],get_issue_subscribers:["subscribers","items","data"],get_issue_timeline:["timeline","entries","items","data"],get_issue_children:["issues","children","items","data"],get_issue_labels:["labels","items","data"],get_issue_wakeups:["wakeups","items","data"],get_issue_system_wakeups:["wakeups","system_wakeups","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
   for(const key of keys) {
     if(!Object.hasOwn(data,key))continue;
     let value=data[key];
@@ -121,6 +133,7 @@ export function openapi() {
   const paths={};
   for(const route of routes) {
     const parameters=[{name:"format",in:"query",schema:{type:"string",enum:formats,default:"json"}},{name:"delivery",in:"query",description:"Inline data or authenticated short-lived live query reference (no upstream read until redeemed).",schema:{type:"string",enum:deliveries,default:"inline"}}];
+    if(route.path.includes("{resource_id}"))parameters.push({name:"resource_id",in:"path",required:true,schema:{type:"string",format:"uuid"}});
     if(route.path.includes("{project_id}"))parameters.push({name:"project_id",in:"path",required:true,schema:{type:"string",format:"uuid"}});
     if(route.path.includes("{issue_id}"))parameters.push({name:"issue_id",in:"path",required:true,schema:{type:"string",format:"uuid"}});
     parameters.push({name:"view",in:"query",schema:{type:"string",enum:route.snapshot?["compact"]:["compact","full"],default:"compact"}},{name:"fields",in:"query",description:"Comma-separated compact scalar fields: "+route.fields.join(", ")+". Not valid with full view.",schema:{type:"string"}});
@@ -163,7 +176,7 @@ export async function handleRest(request,env,fetcher=workerFetch) {
   const path=url.pathname.slice(prefix.length);
   let match, route;
   for(const candidate of routes) {
-    const pattern="^"+candidate.path.replace("{issue_id}","([^/]+)").replace("{project_id}","([^/]+)")+"$";
+    const pattern="^"+candidate.path.replace("{issue_id}","([^/]+)").replace("{project_id}","([^/]+)").replace("{resource_id}","([^/]+)")+"$";
     const m=path.match(new RegExp(pattern));
     if(m){match=m;route=candidate;break;}
   }
@@ -171,8 +184,8 @@ export async function handleRest(request,env,fetcher=workerFetch) {
   let parsed;
   try {parsed=parseQuery(url,route);} catch(e){return error(e.message==="invalid_fields"?"invalid_fields":"invalid_query",400);}
   if(match[1]) {
-    if(!isId(match[1]))return error(route.path.includes("{project_id}")?"invalid_project_id":"invalid_issue_id",400);
-    parsed.args[route.path.includes("{project_id}")?"project_id":"issue_id"]=match[1];
+    if(!isId(match[1]))return error(route.path.includes("{project_id}")?"invalid_project_id":route.path.includes("{issue_id}")?"invalid_issue_id":"invalid_resource_id",400);
+    parsed.args[route.path.includes("{project_id}")?"project_id":route.path.includes("{resource_id}")?"resource_id":"issue_id"]=match[1];
   }
   try {
     if(parsed.delivery==="reference"){
