@@ -32,7 +32,7 @@ const handler=async request=>{
  if(u.pathname==="/api/issues/"+I)return json(issue);
  if(u.pathname==="/api/issues/"+I+"/comments")return json({comments:[{id:I,content:"review evidence\n"+"x".repeat(1100)}]});
  if(u.pathname==="/api/issues/"+I+"/timeline")return json({timeline:[{id:I,type:"updated"}]});
- if(u.pathname==="/api/issues/"+I+"/children")return json({children:[]});
+if(u.pathname==="/api/issues/"+I+"/children")return json({data:[{id:I,project_id:P,title:"Child"}]});
  if(u.pathname==="/api/issues/"+I+"/labels")return json({labels:[{id:I,name:"priority"}]});
  if(u.pathname==="/api/issues/"+I+"/active-task")return json({tasks:[]});
  return new Reply("unexpected",{status:404});
@@ -93,7 +93,7 @@ try{
   const labels=JSON.parse(await call("get_issue_labels",{issue_id:I,view:"compact"}));
   assert.equal(labels.data[0].name,"priority");
   const children=JSON.parse(await call("get_issue_children",{issue_id:I,view:"compact"}));
-  assert.deepEqual(children.data,[]);
+  assert.equal(children.data[0].id,I);
   const idle=JSON.parse(await call("get_active_task",{issue_id:I,view:"compact"}));
   assert.deepEqual(idle.data,[]);
   console.log("MCP_TRANSPORT_PASS "+path+" protocol="+version);

@@ -87,7 +87,10 @@ function compact(data,route,fields) {
   const keys={get_issue_timeline:["timeline","entries","items","data"],get_issue_children:["issues","children","items","data"],get_issue_labels:["labels","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
   for(const key of keys) {
     if(!Object.hasOwn(data,key))continue;
-    const value=data[key];
+    let value=data[key];
+    if(value&&typeof value==="object"&&!Array.isArray(value)) {
+      for(const nested of keys) if(Array.isArray(value[nested])){value=value[nested];break;}
+    }
     if(value===null)return null;
     if(Array.isArray(value))return value.map(x=>selectRecord(x,fields));
     return selectRecord(value,fields);

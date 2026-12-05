@@ -141,10 +141,11 @@ export async function execute(name, args, env, fetcher=workerFetch) {
     if(name==="get_issue")data=issue;
     else {
       data=await get(path+operations[name]);
-    if(name==="get_issue_children") {
-      const children=Array.isArray(data)?data:data?.issues??data?.children??data?.items;
-      if(!Array.isArray(children)||children.some(child=>!checkProject(projectOf(child))))fail("Unexpected issue project or response shape; refusing data");
-    }
+      if(name==="get_issue_children") {
+        const envelope=Array.isArray(data)?data:data?.issues??data?.children??data?.items??data?.data;
+        const children=Array.isArray(envelope)?envelope:envelope?.issues??envelope?.children??envelope?.items;
+        if(!Array.isArray(children)||children.some(child=>!checkProject(projectOf(child))))fail("Unexpected issue project or response shape; refusing data");
+      }
       // Best-effort race detection, not an atomic upstream authorization boundary.
       await checkIssue();
     }
