@@ -89,7 +89,7 @@ function safeMcpServer(record) {
   if(typeof out.url==="string") {
     try{
       const url=new URL(out.url);url.username="";url.password="";url.search="";url.hash="";
-      const path=url.pathname.split("/").map(segment=>/(?:[A-Za-z0-9_-]{3,}\.){2,}|[A-Za-z0-9_-]{16,}/.test(segment)?"[REDACTED]":segment).join("/");
+      const path=url.pathname.split("/").map(segment=>segment===""||/^[a-z0-9-]{1,15}$/.test(segment)?segment:"[REDACTED]").join("/");
       out.url=url.origin+path;
     }catch{delete out.url;}
   }
