@@ -1,0 +1,72 @@
+name: Governance
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: read
+  checks: read
+concurrency:
+  group: governance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  branch-route:
+    runs-on: ubuntu-latest
+    steps:
+      # Run the governance script from the trusted base revision, never from the PR.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .governance
+          sparse-checkout: scripts
+          sparse-checkout-cone-mode: false
+      - name: Detect trusted script
+        id: detect
+        run: |
+          if [ -f .governance/scripts/governance-check.mjs ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::governance script is absent from the base revision; skipping (first rollout)"
+          fi
+      - name: Branch route
+        if: steps.detect.outputs.run == 'true'
+        run: node .governance/scripts/governance-check.mjs branch-route
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  review-closure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .governance
+          sparse-checkout: scripts
+          sparse-checkout-cone-mode: false
+      - name: Detect trusted script
+        id: detect
+        run: |
+          if [ -f .governance/scripts/governance-check.mjs ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::governance script is absent from the base revision; skipping (first rollout)"
+          fi
+      - name: Review closure
+        if: steps.detect.outputs.run == 'true'
+        run: node .governance/scripts/governance-check.mjs review-closure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
