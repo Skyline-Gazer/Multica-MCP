@@ -9,6 +9,9 @@ export const operations = Object.freeze({
   get_issue_comments: "/comments",
   get_issue_runs: "/task-runs",
   get_issue_usage: "/usage",
+  get_issue_timeline: "/timeline",
+  get_issue_children: "/children",
+  get_issue_labels: "/labels",
   get_active_task: "/active-task",
   get_issue_wakeups: "/wakeups",
   get_issue_system_wakeups: "/system-wakeups",
@@ -140,6 +143,11 @@ export async function execute(name, args, env, fetcher=workerFetch) {
     if(name==="get_issue")data=issue;
     else {
       data=await get(path+operations[name]);
+      if(name==="get_issue_children") {
+        const envelope=Array.isArray(data)?data:data?.issues??data?.children??data?.items??data?.data;
+        const children=Array.isArray(envelope)?envelope:envelope?.issues??envelope?.children??envelope?.items;
+        if(!Array.isArray(children)||children.some(child=>!checkProject(projectOf(child))))fail("Unexpected issue project or response shape; refusing data");
+      }
       // Best-effort race detection, not an atomic upstream authorization boundary.
       await checkIssue();
     }
