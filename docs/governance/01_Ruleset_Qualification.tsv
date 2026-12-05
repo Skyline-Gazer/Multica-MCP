@@ -1,0 +1,13 @@
+id	scenario	method	expected	observed	rule_attribution	verdict	evidence
+RS-01	Direct update of a protected branch	Contents API PUT to qualification-base (temp ruleset)	Rejected	HTTP 409 "Changes must be made through a pull request. Required status check test is expected."	pull_request + required_status_checks	PASS	Temp ruleset 28813858 (deleted after test)
+RS-02	Force push to a protected branch	REST ref PATCH with force=true	Rejected	HTTP 422 "Cannot force-push to this branch"	non_fast_forward	PASS	Temp ruleset 28813858
+RS-03	Delete a protected branch	REST ref DELETE	Rejected	HTTP 422 "Cannot delete this branch"	deletion	PASS	Temp ruleset 28813858
+RS-04	Required check missing or failing	PR #20 with an intentionally failing test; merge attempt	Merge blocked	"Required status check test is expected."; PR state BLOCKED	required_status_checks	PASS	PR #20 (closed), temp ruleset 28813858
+RS-05	Candidate behind target base	Merge PR #19 after PR #18 advanced the base	Merge blocked	mergeStateStatus=BEHIND; merge rejected	required_status_checks.strict_required_status_checks_policy	PASS	PR #19 before update-branch
+RS-06	Unresolved review thread	Added a COMMENT review thread to PR #19, attempted merge	Merge blocked until resolved	"base branch policy prohibits the merge"; after resolve → CLEAN and merged	required_review_thread_resolution	PASS	PR #19, thread resolved
+RS-07	All gates pass	PR #18 with test + review success, up to date	Merge allowed	Merged	all rules	PASS	PR #18
+RS-08	PR to main from a non-dev branch	scripts/governance-check.mjs branch-route with synthetic env (base=main, head=feature)	Rejected	::error:: main only accepts this repository's dev branch	CI branch-route gate (not native)	LOGIC_TESTED_WORKFLOW_PENDING	Workflow activates for main PRs after release to main
+RS-09	dev → main Release PR	Actual release PR	Allowed when all gates pass	PENDING_RELEASE	all rules + branch-route	PENDING_RELEASE	To be recorded on release
+RS-10	Review bot did not complete	review-closure logic path (missing Devin status)	Rejected	::error:: Devin Review has not reported	CI review-closure gate (advisory)	LOGIC_TESTED	Not enabled as Required
+RS-11	New commit makes review evidence stale	review-closure with previous SHA	Rejected	::error:: review evidence is stale	CI review-closure gate (advisory)	LOGIC_TESTED	Not enabled as Required
+RS-12	Administrator bypass	Force push as repository owner/admin	Rejected	HTTP 422; current_user_can_bypass=never	bypass_actors=[]	PASS	Active ruleset 28813121 read-back
