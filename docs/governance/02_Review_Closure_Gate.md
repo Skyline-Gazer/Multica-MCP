@@ -13,7 +13,7 @@ Enforce, deterministically and without an LLM in the loop:
 ## Implementation
 
 - Script: `scripts/governance-check.mjs` (`branch-route`, `review-closure`); any other mode fails closed.
-- Workflow: `.github/workflows/governance.yml`, triggered by `pull_request_target` so the workflow definition is the trusted base version, not the PR candidate. A PR that edits the workflow does not change the running gate until it is merged.
+- Workflow: `.github/workflows/governance.yml`, triggered by `pull_request` (and review/thread events). GitHub blocks `pull_request_target` in public repositories by default since 2026-12-02, so this gate is advisory: it checks out the script from the trusted base SHA, but a same-repository PR can edit the workflow definition. Repository workflow permissions must stay read-only.
 - Trusted code: the workflow and the script come from the base revision (`github.event.pull_request.base.sha`), not from the PR head, so a PR author cannot rewrite the gate or its evidence path.
 - Permissions: `contents: read`, `pull-requests: read`, `statuses: read`, `checks: read`. No secrets, no write scopes. Fork PRs therefore cannot obtain credentials or write access.
 - Data sources: REST pull request, paginated REST commit statuses, paginated GraphQL review threads.

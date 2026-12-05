@@ -10,6 +10,7 @@ The workflow now uses `pull_request`. It still checks out `scripts/governance-ch
 
 - `branch-route` and `review-closure` are **advisory**.
 - They are **not** safe to make Required until a trusted trigger is available.
+- A same-repository PR can edit the workflow definition; the job permissions in the file do not stop a PR from adding steps. The repository must set **Workflow permissions → Read repository contents** as the defense in depth. Do not grant write-token defaults.
 - The native ruleset remains the authoritative merge gate (`test`, PR required, no force push/delete, thread resolution, no bypass).
 
 ## Activation options
@@ -22,7 +23,11 @@ The workflow now uses `pull_request`. It still checks out `scripts/governance-ch
 
 ## Target ruleset
 
-`.github/rulesets/Multica-MCP-branch-ruleset.activation.json` is identical to the active ruleset. No new Required check is proposed while the trigger is advisory. If the Owner allows `pull_request_target` via an Actions event policy, a follow-up can add `branch-route` as Required after a real positive/negative run.
+`.github/rulesets/Multica-MCP-branch-ruleset.activation.json` is identical to the active ruleset, including `require_extra_approval_for_unattributed_changes: true`. No new Required check is proposed while the trigger is advisory. If the Owner allows `pull_request_target` via an Actions event policy, a follow-up can add `branch-route` as Required after a real positive/negative run.
+
+## Re-evaluation
+
+The workflow re-runs on `pull_request_review` (submitted/dismissed) and `pull_request_review_thread` (resolved/unresolved) in addition to PR open/sync/edit/ready. Devin status completion alone does not emit a PR event; re-run the workflow or push after Devin reports. The review-closure job re-reads status and threads immediately before passing, so a late change fails rather than silently passing.
 
 ## Required approval count
 
@@ -30,7 +35,7 @@ The workflow now uses `pull_request`. It still checks out `scripts/governance-ch
 
 ## Qualification evidence
 
-- Governance script unit tests: `test/governance-review.test.js` covers success, stale head, unresolved thread, pending/skipped, missing status and wrong target.
+- Governance script unit tests: `test/governance-review.test.js` covers success, stale head, unresolved thread, pending/skipped, missing status, wrong PR target, wrong repository with the same number, and a thread opened during the run.
 - Branch route unit test: `test/governance.test.js`.
 - Integration: PR #35 produced `startup_failure` for every Governance run, proving the platform block rather than a rule pass.
 - Post-change integration: see the PR that introduced this document; branch-route/review-closure run on `pull_request` and are advisory.
