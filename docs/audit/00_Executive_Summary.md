@@ -44,7 +44,7 @@ The three documented HTTP examples are `GET /api/me`, `GET /api/issues` and the 
 | `PARTIAL` | 7 | 7 |
 | `DOCUMENTED_CAPABILITY_TRANSPORT_UNDOCUMENTED` | 0 | 33 |
 | Missing | 59 | 26 |
-| CI tool-registration coverage among implemented | 10/10 | 45/45 (registration only; 0 live) |
+| CI tool-registration among implemented rows | 10/10 | 45/45 (registration only; 0 live) |
 | Live-verified this round | 0 | 0 |
 | Production deployed version | — | Production Worker version `51b90035...` (from the Cloudflare API; Git SHA unlinked) |
 | REST coverage of applicable reads | 14.1% | 63.4% |
@@ -57,7 +57,7 @@ Formulas and counting units are reconciled in `10_Audit_Evidence_Reconciliation.
 - inventory completeness = capabilities with a doc URL and section / all identified capabilities = 163/163.
 - applicable implementation coverage = applicable rows with `rest_support=YES` / applicable rows = 45/71.
 - strict verified alignment = `ALIGNED_VERIFIED` / applicable rows = 0/71.
-- CI tool-registration coverage = applicable implemented rows with `ci_status=PASS_*` / applicable rows = 45/71; this is not behavior or live verification.
+- CI tool-registration among applicable rows = applicable implemented rows with `ci_status=PASS_*` / applicable rows = 45/71; among implemented rows it is 45/45. These are two denominators and are not the same measure. Neither is behavior or live verification.
 - live coverage = applicable rows with `live_test_status=VERIFIED` / applicable rows = 0/71.
 
 `PARTIAL` is never counted as strict alignment. `UNKNOWN` and transport-undocumented rows are disclosed separately and are not excluded from the denominator.

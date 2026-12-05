@@ -24,16 +24,16 @@ Date: 2026-12-05. This document fixes counting-unit and labeling ambiguities in 
 | Operation handlers | 41 | keys in `src/core.js` `operations` |
 | MCP tools | 42 | 41 operation tools + `fetch_resource` |
 | E2E matrix rows | 43 | 41 operations + `fetch_resource` + diagnostics route |
-| REST routes | 43 | including `/api/v1/projects/{id}/snapshot` and `/api/v1/diagnostics` |
+| REST routes | 44 | 42 registered paths in `src/rest.js` (including `/api/v1/project-snapshot`) + `/api/v1/resources/{reference}` + `/api/v1/diagnostics` |
 
 45 capability rows do not equal 41 operations. The mapping is:
 
-- 41 operations + 1 diagnostics route = 42 unique handlers.
-- 3 capability rows share a handler with another capability row:
+- 45 capability rows = 44 operation-backed capabilities + `AUTH-03` (diagnostics).
+- 3 of the 44 operation-backed capabilities share a handler with another capability row:
   - `RUN-01` shares `get_issue_runs` with `ISS-15`.
   - `INB-04` shares `get_issue_subscribers` with `ISS-24`.
   - `ANL-06` shares `get_issue_usage` with `ISS-16`.
-- 45 − 3 = 42 unique handlers.
+- 44 − 3 = 41 operations; + 1 diagnostics route = 42 unique handlers.
 
 No tool count, route count, capability count or test count is interchangeable with another.
 
@@ -52,9 +52,10 @@ Strict `ALIGNED_VERIFIED` remains **0**. `PARTIAL` is not counted as strict alig
 | Measure | Result | Denominator / unit |
 |---|---:|---|
 | Implementation coverage | 45/71 = 63.4% | applicable capability rows |
-| Strict live alignment | 0/71 = 0% | applicable capability rows with live evidence |
+| Strict live alignment | 0/71 = 0% | all applicable capability rows (none has live evidence) |
 | Documented HTTP transport coverage | 2/71 = 2.8% | applicable rows with a documented HTTP example |
-| CI tool-registration coverage | 45/45 = 100% | implemented rows with `PASS_ON_DEV` |
+| CI tool-registration among implemented | 45/45 = 100% | implemented rows with `PASS_ON_DEV` |
+| CI tool-registration among applicable | 45/71 = 63.4% | all applicable rows |
 | Behavior-specific mock coverage | 26/43 = 60.5% | E2E matrix rows marked `MOCK_COVERED` |
 | Tool-registration-only rows | 17/43 = 39.5% | E2E matrix rows marked `TOOL_REGISTERED_ONLY` |
 | Live-verified rows | 0/43 = 0% | E2E matrix rows |
