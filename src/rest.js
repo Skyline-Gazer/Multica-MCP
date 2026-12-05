@@ -149,7 +149,9 @@ function compact(data,route,fields,explicit=false) {
     if(Array.isArray(data?.items))return data.items.map(record=>selectRecord(record,fields));
     if(Array.isArray(data?.data))return data.data.map(record=>selectRecord(record,fields));
     if(explicit)return selectRecord(value,fields);
-    try{const preview=scalarRecord(value);for(const key of ["segments","trend"])if(value?.[key]!==undefined)preview[key]=value[key];return preview;}catch{return {};}
+    let preview={};try{preview=scalarRecord(value);}catch{}
+    for(const key of ["segments","trend"])if(value?.[key]!==undefined)preview[key]=value[key];
+    return preview;
   }
   if(route.operation==="get_squad_briefs"){
     const briefs=data?.briefs??data?.items??data?.data;
