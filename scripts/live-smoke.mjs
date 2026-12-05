@@ -16,7 +16,8 @@ if (!/^https:\/\//.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.t
 const auth = { Authorization: "Bearer " + token, Accept: "application/json" };
 
 async function jsonFetch(path, init = {}) {
-  const response = await fetch(new URL(path, base), { ...init, headers: { ...auth, ...(init.headers ?? {}) } });
+  const response = await fetch(new URL(path, base), { ...init, redirect: "manual", headers: { ...auth, ...(init.headers ?? {}) } });
+  if (response.status >= 300 && response.status < 400) throw new Error(`${path} refused redirect`);
   const text = await response.text();
   if (!response.ok) throw new Error(`${path} HTTP ${response.status}`);
   return text ? JSON.parse(text) : null;
@@ -25,7 +26,8 @@ async function jsonFetch(path, init = {}) {
 async function mcp(body, protocol) {
   const headers = { ...auth, "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
   if (protocol) headers["MCP-Protocol-Version"] = protocol;
-  const response = await fetch(new URL("/mcp", base), { method: "POST", headers, body: JSON.stringify(body) });
+  const response = await fetch(new URL("/mcp", base), { method: "POST", redirect: "manual", headers, body: JSON.stringify(body) });
+  if (response.status >= 300 && response.status < 400) throw new Error("/mcp refused redirect");
   if (!response.ok) throw new Error(`/mcp HTTP ${response.status}`);
   const text = await response.text();
   if (text.startsWith("{")) return JSON.parse(text);
