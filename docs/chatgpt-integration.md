@@ -67,8 +67,9 @@ Cloudflare Dashboard: Workers & Pages > your Worker > Settings > Variables and S
 | OAUTH_ISSUER | Exact issuer from Auth0 discovery, normally https://YOUR_AUTH0_DOMAIN/ |
 | OAUTH_JWKS_URL | Exact jwks_uri from discovery, normally https://YOUR_AUTH0_DOMAIN/.well-known/jwks.json |
 | OAUTH_SUBJECT | Exact intended user's complete Auth0 user_id; Secret |
+| OAUTH_CLIENT_ID | One or more Auth0 application client_ids used by MCP clients, comma-separated (for example ChatGPT and Gemini); Secret is optional |
 
-The gateway currently requires issuer and JWKS URL to use the same HTTPS origin. It pins the owner subject, validates RS256, issuer, audience, expiry and multica:read scope. It does not pin the OAuth client ID independently; constrain client access in Auth0. No new storage is required.
+The gateway currently requires issuer and JWKS URL to use the same HTTPS origin. It pins the owner subject and the OAuth client identity: the access token must carry `azp` and/or `client_id`, and every present value must match one entry in the comma-separated `OAUTH_CLIENT_ID`. List both client IDs when ChatGPT and Gemini use separate Auth0 applications. It validates RS256, issuer, audience, expiry and multica:read scope. Rotate `OAUTH_CLIENT_ID` when the trusted client application changes.
 
 Verify the provider and gateway discovery documents (public metadata only):
 

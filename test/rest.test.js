@@ -166,3 +166,61 @@ test("text output escapes untrusted content, preserves long full comments and ca
  const large=await handleRest(req("/api/v1/issues?format=md&view=full"),env,async()=>Response.json({issues:[{...issue,description:"<".repeat(200000)}]}));
  assert.equal(large.status,502);assert.deepEqual(await large.json(),{error:"response_too_large"});
 });
+
+test("compact envelopes accept labels, activity, metadata and duplicates",async()=>{
+ const read=(path,data,fetcher=async()=>Response.json(data))=>handleRest(req(path),env,fetcher);
+ const labels=await (await read("/api/v1/agents/"+I+"/labels",{labels:[{id:I,name:"agent-label"}]})).json();
+ assert.deepEqual(labels.data,[{id:I,name:"agent-label"}]);
+ const activity=await (await read("/api/v1/projects/"+P+"/activity",{entries:[{id:P,action:"updated"}],next_cursor:"next"})).json();
+ assert.equal(activity.data.items[0].action,"updated");assert.equal(activity.data.next_cursor,"next");
+ const meta={metadata:{pipeline_status:"ready"}};
+ const metadata=await (await read("/api/v1/issues/"+I+"/metadata",meta,async u=>Response.json(u.pathname==="/api/issues/"+I?issue:meta))).json();
+ assert.equal(metadata.data.pipeline_status,"ready");
+ const dup={duplicate_of:{id:I,project_id:P},duplicates:[]};
+ const duplicates=await (await read("/api/v1/issues/"+I+"/duplicates",dup,async u=>Response.json(u.pathname==="/api/issues/"+I?issue:dup))).json();
+ assert.equal(duplicates.data.duplicate_of.id,I);
+ const selected=await handleRest(req("/api/v1/issues/"+I+"/metadata?fields=id"),env,async u=>Response.json(u.pathname==="/api/issues/"+I?issue:meta));
+ assert.equal(selected.status,502);
+});
+
+test("MCP server compact reads tolerate optional fields",async()=>{
+ const data={servers:[{id:I,name:"local",command:"npx"},{id:I,name:"remote",url:"https://mcp.example/x"}]};
+ const r=await handleRest(req("/api/v1/agents/"+I+"/mcp-servers?fields=url"),env,async()=>Response.json(data));
+ assert.equal(r.status,200);assert.deepEqual((await r.json()).data,[{},{url:"https://mcp.example"}]);
+});
+
+test("wrapped duplicates, activity, progress and bare MCP lists",async()=>{
+ const dup={items:[{id:I,project_id:P,title:"Dup",secret:"x"}]};
+ const dupRes=await handleRest(req("/api/v1/issues/"+I+"/duplicates?fields=id"),env,async u=>Response.json(u.pathname==="/api/issues/"+I?issue:dup));
+ assert.deepEqual((await dupRes.json()).data.duplicates,[{id:I}]);
+ const act=await handleRest(req("/api/v1/projects/"+P+"/activity"),env,async()=>Response.json({activity:[{id:P,action:"updated"}]}));
+ assert.equal((await act.json()).data.items[0].action,"updated");
+ const prog=await handleRest(req("/api/v1/projects/"+P+"/progress?fields=id"),env,async()=>Response.json({items:[{id:P,completed:1,total:9}]}));
+ assert.deepEqual((await prog.json()).data,[{id:P}]);
+ const breakdown=await handleRest(req("/api/v1/projects/"+P+"/progress"),env,async()=>Response.json({completed:1,segments:[{name:"a",nested:{x:1}}],trend:[{week:1}]}));
+ const bd=(await breakdown.json()).data;assert.deepEqual(bd.segments,[{name:"a"}]);assert.deepEqual(bd.trend,[{week:1}]);
+ const chosen=await handleRest(req("/api/v1/projects/"+P+"/progress?fields=completed,trend"),env,async()=>Response.json({completed:1,trend:[{week:1}],total:9}));
+ assert.deepEqual((await chosen.json()).data,{completed:1,trend:[{week:1}]});
+ const only=await handleRest(req("/api/v1/projects/"+P+"/progress?fields=trend"),env,async()=>Response.json({trend:[{week:1}],completed:1}));
+ assert.equal(only.status,200);assert.deepEqual((await only.json()).data,{trend:[{week:1}]});
+ const bare=await handleRest(req("/api/v1/agents/"+I+"/mcp-servers?fields=url"),env,async()=>Response.json([{id:I,command:"x"},{id:I,url:"https://mcp.example/x"}]));
+ assert.deepEqual((await bare.json()).data,[{},{url:"https://mcp.example"}]);
+});
+
+test("empty metadata and sparse duplicates stay valid",async()=>{
+ const empty=await handleRest(req("/api/v1/issues/"+I+"/metadata"),env,async u=>Response.json(u.pathname==="/api/issues/"+I?issue:{metadata:{}}));
+ assert.equal(empty.status,200);assert.deepEqual((await empty.json()).data,{});
+ const sparse={duplicate_of:{id:I,project_id:P},duplicates:[{id:I,project_id:P},{project_id:P,note:"no id"}]};
+ const dup=await handleRest(req("/api/v1/issues/"+I+"/duplicates?fields=id"),env,async u=>Response.json(u.pathname==="/api/issues/"+I?issue:sparse));
+ assert.equal(dup.status,200);assert.deepEqual((await dup.json()).data.duplicates,[{id:I},{}]);
+ const prog=await handleRest(req("/api/v1/projects/"+P+"/progress?fields=id"),env,async()=>Response.json({data:[{id:P,completed:1}]}));
+ assert.deepEqual((await prog.json()).data,[{id:P}]);
+});
+
+test("catalogs are unpaginated and duplicate reads stay project-scoped",async()=>{
+ const catalog=await (await handleRest(req("/api/v1/agents"),env,async()=>Response.json({items:[{id:I,name:"Fixture"}]}))).json();
+ assert.deepEqual(catalog.data.items,[{id:I,name:"Fixture"}]);assert.match(catalog.data.pagination,/ignores/);
+ const paged=await handleRest(req("/api/v1/agents?limit=1"),env,async()=>Response.json({items:[{id:I,name:"Fixture"}]}));assert.equal(paged.status,200);assert.equal((await paged.json()).data.limit,1);
+ const foreign=await handleRest(req("/api/v1/issues/"+I+"/duplicates"),env,async(u)=>Response.json(u.pathname===("/api/issues/"+I)?issue:{duplicate_of:{id:I,project_id:W},duplicates:[]}));
+ assert.equal(foreign.status,403);
+});

@@ -10,12 +10,15 @@ function httpsURL(value){
 export function oauthConfig(env){
  if(env.ENABLE_OAUTH!=="true"||env.ENABLE_MCP==="false")return null;
  const issuer=httpsURL(env.OAUTH_ISSUER),jwks=httpsURL(env.OAUTH_JWKS_URL),resource=httpsURL(env.OAUTH_RESOURCE);
- if(!issuer||!jwks||!resource||issuer.origin!==jwks.origin||resource.pathname!==OAUTH_PATH||resource.href!==env.OAUTH_RESOURCE||typeof env.OAUTH_SUBJECT!=="string"||!env.OAUTH_SUBJECT.trim()||env.OAUTH_SUBJECT.length>512)return null;
- return {issuer:env.OAUTH_ISSUER,jwks:jwks.href,resource:resource.href,subject:env.OAUTH_SUBJECT,metadata:resource.origin+METADATA_PATH};
+ const ids=(typeof env.OAUTH_CLIENT_ID==="string"?env.OAUTH_CLIENT_ID:"").split(",").map(v=>v.trim()).filter(Boolean);
+ if(!issuer||!jwks||!resource||issuer.origin!==jwks.origin||resource.pathname!==OAUTH_PATH||resource.href!==env.OAUTH_RESOURCE||typeof env.OAUTH_SUBJECT!=="string"||!env.OAUTH_SUBJECT.trim()||env.OAUTH_SUBJECT.length>512||ids.length===0||ids.some(id=>id.length>512))return null;
+ return {issuer:env.OAUTH_ISSUER,jwks:jwks.href,resource:resource.href,subject:env.OAUTH_SUBJECT,clientIds:ids,metadata:resource.origin+METADATA_PATH};
 }
 export function oauthMetadata(request,env){
  const c=oauthConfig(env);
- if(!c||!configured(env)||new URL(request.url).origin!==new URL(c.resource).origin)return response({error:"not_found"},404);
+ if(env.ENABLE_OAUTH!=="true"||env.ENABLE_MCP==="false")return response({error:"not_found"},404);
+ if(!c||!configured(env))return response({error:"service_not_configured"},503);
+ if(new URL(request.url).origin!==new URL(c.resource).origin)return response({error:"not_found"},404);
  if(request.method!=="GET")return response({error:"method_not_allowed"},405,{Allow:"GET"});
  return response({resource:c.resource,authorization_servers:[c.issuer],scopes_supported:[READ_SCOPE],bearer_methods_supported:["header"]});
 }
@@ -32,6 +35,8 @@ export async function oauthGuard(request,env,fetcher=workerFetch){
  try{
   const jwks=createRemoteJWKSet(new URL(c.jwks),{timeoutDuration:5000,[customFetch]:(input,init)=>fetcher(input,{...init,redirect:"manual"})});
   const {payload}=await jwtVerify(header.slice(7),jwks,{issuer:c.issuer,audience:c.resource,subject:c.subject,algorithms:["RS256"],requiredClaims:["exp","iat","sub"],clockTolerance:5});
+  const clientClaims=[payload.client_id,payload.azp].filter(v=>v!==undefined);
+  if(clientClaims.length===0||clientClaims.some(v=>typeof v!=="string"||!c.clientIds.includes(v)))return challenge("invalid_token",401);
   if(typeof payload.scope!=="string"||!payload.scope.split(/\s+/).includes(READ_SCOPE))return challenge("insufficient_scope",403);
   return null;
  }catch{return challenge("invalid_token",401);}

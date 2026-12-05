@@ -81,7 +81,7 @@ curl -fsS -H "Authorization: Bearer $MCP_ACCESS_TOKEN" \
 | /api/v1/diagnostics | Authenticated local configuration checks (no upstream call) |
 | /openapi.json | Authenticated OpenAPI 3.1 description |
 
-REST defaults to `view=compact` (allowlisted scalar fields, strings capped at 1,000 characters). Use `fields=id,title,status` where those fields are allowed. `view=full` explicitly requests the redacted upstream response; it cannot be combined with `fields`. The snapshot is compact only and reports counts for the **returned page**, never project-wide totals. Unknown query parameters and duplicate keys are rejected. List endpoints accept limit 1–50 and offset 0–100,000. Upstream pagination semantics remain unverified. Compact projections may fail closed on unknown upstream response shapes. Full responses may contain sensitive data even after redaction. Use full view for complete long comments rather than treating compact previews as complete review evidence. The active-task `tasks` array is projected without collapsing multiple tasks; full view preserves the upstream envelope.
+REST defaults to `view=compact` (allowlisted scalar fields, strings capped at 1,000 characters; project progress additionally keeps sanitized scalar `segments`/`trend` breakdowns). Use `fields=id,title,status` where those fields are allowed. `view=full` explicitly requests the redacted upstream response; it cannot be combined with `fields`. The snapshot is compact only and reports counts for the **returned page**, never project-wide totals. Unknown query parameters and duplicate keys are rejected. List endpoints accept limit 1–50 and offset 0–100,000. Upstream pagination semantics remain unverified. Compact projections may fail closed on unknown upstream response shapes. Full responses may contain sensitive data even after redaction. Use full view for complete long comments rather than treating compact previews as complete review evidence. The active-task `tasks` array is projected without collapsing multiple tasks; full view preserves the upstream envelope.
 
 The OpenAPI document contains supported parameters and operation IDs; provide credentials through your client's secret store. The API does not support writes or arbitrary upstream proxying. REST calls avoid MCP tool discovery overhead, but actual model-token savings depend primarily on returned data and client behavior; no measured savings are claimed.
 
@@ -150,6 +150,9 @@ Set these optional Worker variables/secrets:
 | OAUTH_ISSUER | Exact issuer from provider discovery (including trailing slash if advertised) |
 | OAUTH_JWKS_URL | Provider HTTPS JWKS URL, same origin as issuer |
 | OAUTH_SUBJECT | Exact intended owner's provider subject (store as a secret) |
+| OAUTH_CLIENT_ID | One or more OAuth client IDs allowed to obtain tokens for this resource, comma-separated for ChatGPT and Gemini; every present azp/client_id claim must match one entry |
+
+**Upgrade note:** an existing OAuth deployment must set `OAUTH_CLIENT_ID` before deploying this version; without it, OAuth discovery and `/mcp/oauth` return 503 rather than accepting unpinned clients.
 
 OAuth stays off unless explicitly enabled. The public discovery endpoint /.well-known/oauth-protected-resource/mcp/oauth exposes only issuer, resource and scope. All MCP requests require a validated access token; anonymous requests receive a 401 discovery challenge. REST and legacy MCP still require the original bearer. Tokens are not passed upstream. There is no new storage binding. JWT access tokens remain valid until expiry unless the owner/configuration is changed; configure short token lifetimes and provider revocation policies.
 
@@ -189,7 +192,7 @@ Results include an observation timestamp. Data is an upstream snapshot, not a li
 
 ## Local development and CLI deployment
 
-Requires Node.js 22+ and npm.
+Requires Node.js 22.18+ and npm.
 
 ```sh
 git clone https://github.com/Skyline-Gazer/Multica-MCP.git
@@ -205,7 +208,7 @@ cp .dev.vars.example .dev.vars
 npm run dev
 ```
 
-Connect to `http://localhost:8787/mcp` using a trusted header-capable client. Before production, review and commit a generated lockfile, verify the dry-run build, and run end-to-end tests with your dedicated account.
+Connect to `http://localhost:8787/mcp` using a trusted header-capable client. `package-lock.json` is committed and CI installs it with `npm ci`; verify the dry-run build and run end-to-end tests with your dedicated account before production.
 
 For manual deployment, authenticate Wrangler (`npx wrangler login`), configure the four secrets using `npx wrangler secret put NAME` (or the dashboard), and run `npm run deploy`. If Wrangler offers to create the Worker first, it must remain inaccessible until valid secrets are configured. Keep secrets out of command arguments, shell history and logs.
 
@@ -231,7 +234,7 @@ See [SECURITY.md](SECURITY.md) for reporting and deployment boundaries.
 - [x] Format negotiation and stateless authenticated reference delivery
 - [x] Live ChatGPT project, compact TSV issue list and empty active-task reads
 - [ ] Other clients, populated active tasks and complete upstream pagination qualification
-- [ ] Committed dependency lockfile and reproducible install
+- [x] Committed dependency lockfile and reproducible `npm ci` install
 - [ ] Live API, pagination and thread validation
 - [ ] End-to-end deployed Worker / client interoperability tests
 - [x] Optional external OAuth resource server with owner/scope pinning

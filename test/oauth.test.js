@@ -3,17 +3,19 @@ import assert from "node:assert/strict";
 import {generateKeyPair,exportJWK,SignJWT} from "jose";
 import {oauthConfig,oauthGuard,oauthMetadata,METADATA_PATH,READ_SCOPE} from "../src/oauth.js";
 const resource="https://gateway.example/mcp/oauth",issuer="https://identity.example/";
-const env={ENABLE_OAUTH:"true",OAUTH_RESOURCE:resource,OAUTH_ISSUER:issuer,OAUTH_JWKS_URL:issuer+".well-known/jwks.json",OAUTH_SUBJECT:"user|owner",MULTICA_WORKSPACE_ID:"example-team",MULTICA_PROJECT_ID:"11111111-1111-4111-8111-111111111111",MULTICA_PAT:"mul_test_dummy_only",MCP_ACCESS_TOKEN:"a".repeat(64)};
+const env={ENABLE_OAUTH:"true",OAUTH_RESOURCE:resource,OAUTH_ISSUER:issuer,OAUTH_JWKS_URL:issuer+".well-known/jwks.json",OAUTH_SUBJECT:"user|owner",OAUTH_CLIENT_ID:"trusted-chatgpt-client",MULTICA_WORKSPACE_ID:"example-team",MULTICA_PROJECT_ID:"11111111-1111-4111-8111-111111111111",MULTICA_PAT:"mul_test_dummy_only",MCP_ACCESS_TOKEN:"a".repeat(64)};
 const {publicKey,privateKey}=await generateKeyPair("RS256",{extractable:true});
 const jwk={...await exportJWK(publicKey),kid:"key-1",alg:"RS256",use:"sig"};
 const fetcher=async(url,init)=>{assert.equal(String(url),env.OAUTH_JWKS_URL);assert.equal(init.redirect,"manual");return Response.json({keys:[jwk]});};
 const none=()=>assert.fail("unexpected fetch");
 const req=(token,url=resource,extra={})=>new Request(url,{headers:{...(token?{Authorization:"Bearer "+token}:{}),...extra}});
-const token=async({sub=env.OAUTH_SUBJECT,aud=resource,iss=issuer,scope=READ_SCOPE,exp="5m"}={})=>new SignJWT({scope}).setProtectedHeader({alg:"RS256",kid:"key-1",typ:"at+jwt"}).setIssuer(iss).setAudience(aud).setSubject(sub).setIssuedAt().setExpirationTime(exp).sign(privateKey);
+const token=async({sub=env.OAUTH_SUBJECT,aud=resource,iss=issuer,scope=READ_SCOPE,exp="5m",clientId=env.OAUTH_CLIENT_ID,claim="azp"}={})=>new SignJWT({scope,...(claim==="none"?{}:claim==="both"?{azp:clientId,client_id:clientId}:{[claim]:clientId})}).setProtectedHeader({alg:"RS256",kid:"key-1",typ:"at+jwt"}).setIssuer(iss).setAudience(aud).setSubject(sub).setIssuedAt().setExpirationTime(exp).sign(privateKey);
 test("OAuth is optional; discovery exposes only public configuration",async()=>{
  assert.equal(oauthConfig({...env,ENABLE_OAUTH:"false"}),null);
  assert.equal((await oauthGuard(req(),{...env,ENABLE_OAUTH:"false"},none)).status,404);
  assert.equal((await oauthGuard(req(),{...env,OAUTH_SUBJECT:""},none)).status,503);
+ assert.equal((await oauthGuard(req(),{...env,OAUTH_CLIENT_ID:""},none)).status,503);
+ assert.equal(oauthMetadata(new Request("https://gateway.example"+METADATA_PATH),{...env,OAUTH_CLIENT_ID:""}).status,503);
  const r=oauthMetadata(new Request("https://gateway.example"+METADATA_PATH),env);
  assert.equal(r.status,200);const body=await r.json();assert.deepEqual(body,{resource,authorization_servers:[issuer],scopes_supported:[READ_SCOPE],bearer_methods_supported:["header"]});
  assert.ok(!JSON.stringify(body).includes(env.OAUTH_SUBJECT));
@@ -36,4 +38,19 @@ test("OAuth challenges without exposing credentials; rejects static key, origin 
  const bad=await token();const parts=bad.split(".");parts[2]=(parts[2][0]==="A"?"B":"A")+parts[2].slice(1);
  assert.equal((await oauthGuard(req(parts.join(".")),env,fetcher)).status,401);
  assert.equal((await oauthGuard(req(await token()),env,async()=>new Response(null,{status:302,headers:{Location:"https://evil.example/"}}))).status,401);
+});
+
+test("OAuth isolates authorized clients and rejects missing or inconsistent client claims",async()=>{
+ for(const claim of ["azp","client_id","both"])assert.equal(await oauthGuard(req(await token({claim})),env,fetcher),null);
+ for(const args of [{claim:"none"},{clientId:"untrusted"},{claim:"client_id",clientId:"untrusted"},{claim:"both",clientId:"untrusted"}]){
+  assert.equal((await oauthGuard(req(await token(args)),env,fetcher)).status,401);
+ }
+ const mismatched=new SignJWT({scope:READ_SCOPE,azp:env.OAUTH_CLIENT_ID,client_id:"other-client"}).setProtectedHeader({alg:"RS256",kid:"key-1",typ:"at+jwt"}).setIssuer(issuer).setAudience(resource).setSubject(env.OAUTH_SUBJECT).setIssuedAt().setExpirationTime("5m");
+ assert.equal((await oauthGuard(req(await mismatched.sign(privateKey)),env,fetcher)).status,401);
+});
+
+test("OAuth accepts multiple configured client IDs, one per connector",async()=>{
+ const multi={...env,OAUTH_CLIENT_ID:env.OAUTH_CLIENT_ID+",gemini-web-client"};
+ assert.equal(await oauthGuard(req(await token({clientId:"gemini-web-client"})),multi,fetcher),null);
+ assert.equal((await oauthGuard(req(await token({clientId:"unconfigured"})),multi,fetcher)).status,401);
 });
