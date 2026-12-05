@@ -206,7 +206,7 @@ cp .dev.vars.example .dev.vars
 npm run dev
 ```
 
-Connect to `http://localhost:8787/mcp` using a trusted header-capable client. Before production, review and commit a generated lockfile, verify the dry-run build, and run end-to-end tests with your dedicated account.
+Connect to `http://localhost:8787/mcp` using a trusted header-capable client. `package-lock.json` is committed and CI installs it with `npm ci`; verify the dry-run build and run end-to-end tests with your dedicated account before production.
 
 For manual deployment, authenticate Wrangler (`npx wrangler login`), configure the four secrets using `npx wrangler secret put NAME` (or the dashboard), and run `npm run deploy`. If Wrangler offers to create the Worker first, it must remain inaccessible until valid secrets are configured. Keep secrets out of command arguments, shell history and logs.
 
@@ -232,7 +232,7 @@ See [SECURITY.md](SECURITY.md) for reporting and deployment boundaries.
 - [x] Format negotiation and stateless authenticated reference delivery
 - [x] Live ChatGPT project, compact TSV issue list and empty active-task reads
 - [ ] Other clients, populated active tasks and complete upstream pagination qualification
-- [ ] Committed dependency lockfile and reproducible install
+- [x] Committed dependency lockfile and reproducible `npm ci` install
 - [ ] Live API, pagination and thread validation
 - [ ] End-to-end deployed Worker / client interoperability tests
 - [x] Optional external OAuth resource server with owner/scope pinning
