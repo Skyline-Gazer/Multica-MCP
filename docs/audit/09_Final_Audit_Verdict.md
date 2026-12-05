@@ -12,9 +12,9 @@ The read-only engineering scope is complete and merged into `dev`; the official 
 |---|---|---|
 | Official docs fully traversed | PASS | 56 pages registered; ZH/EN structure matched on 55/55 content pages |
 | No upstream source used for requirements | PASS | `01`–`06` cite only multica.ai docs; PR #15 router inventory marked historical |
-| Deduplicated capability inventory | PASS | 165 IDs, unique constraint asserted by the generator |
+| Deduplicated capability inventory | PASS | 163 IDs, unique constraint asserted by the generator |
 | Machine-readable matrices | PASS | `02`, `03`, `06` TSV, 33 columns |
-| Baseline vs dev separated | PASS | `03` vs `06`; main 12/72, dev 47/72 |
+| Baseline vs dev separated | PASS | `03` vs `06`; main 10/71, dev 45/71 |
 | Strict alignment not inflated | PASS | `ALIGNED_VERIFIED=0`; `PARTIAL` excluded from strict rate |
 | Transport honesty | PASS | Only `GET /api/me` and `GET /api/issues` have documented HTTP examples; 33 implemented reads marked transport-undocumented |
 | Existing PRs converged | PASS | #6, #8, #9, #10, #11, #12, #13, #14, #15 merged to `dev` |

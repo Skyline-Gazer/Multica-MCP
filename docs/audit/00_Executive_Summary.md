@@ -1,6 +1,6 @@
 # Executive Summary — Official Multica Documentation Audit
 
-Date: 2026-12-05. Repository: `Skyline-Gazer/Multica-MCP`. Integration branch: `dev` at `73ad7eb1643231f6b1ad5689a695cd6b0f630ee0`.
+Date: 2026-12-05. Repository: `Skyline-Gazer/Multica-MCP`. Integration branch: `dev` at `73ad7eb1643231f6b1ad5689a695cd6b0f630ee0` (after PR #15 and all read-parity PRs).
 
 ## 1. What was audited
 
@@ -12,47 +12,52 @@ The only upstream source of truth was the public documentation:
 
 No upstream router, handler, controller or database source was used to establish capability or transport. PR #15's router inventory is retained only as historical material and is marked superseded.
 
+Community gateway features (this project's own MCP transport and OAuth resource server) are **not** counted as official Multica capabilities. They are documented separately in `04_Gap_Analysis.md`.
+
 ## 2. Coverage
 
 | Measure | Result |
 |---|---:|
-| Official documentation pages registered | 56 (53 content pages + landing + 3 comparison pages) |
+| Official documentation pages registered | 56 (1 landing page + 52 content pages + 3 comparison pages) |
 | Pages read in full | 56/56 |
 | ZH/EN structural parity | 55/55 content pages match heading structure; landing has no sections |
-| Deduplicated official capabilities | 165 |
-| Capabilities applicable to this read-only gateway | 72 |
-| Capabilities classified native-only | 51 |
+| Deduplicated official capabilities | 163 |
+| Capabilities applicable to this read-only gateway | 71 |
+| Capabilities classified native-only | 53 |
 | Capabilities classified out of scope | 39 |
-| Documented capabilities with a documented HTTP transport | 2 (`GET /api/me`, `GET /api/issues`) |
-| Documented capabilities whose transport is undocumented | 163 |
+| Capability rows carrying documented HTTP examples | 2 (`ISS-02`, `AUTH-03`; three endpoint examples) |
+| Capability rows with no documented HTTP endpoint | 161 |
 | Capabilities with unresolved `UNKNOWN` status | 0 |
 
-The two documented HTTP examples are in the auth-tokens page. Every other capability is documented as product behavior or CLI usage; its HTTP endpoint, parameters, response shape and authorization are **not** publicly specified. Those rows are marked `DOCUMENTED_CAPABILITY_TRANSPORT_UNDOCUMENTED` rather than being inferred from source.
+The three documented HTTP examples are `GET /api/me`, `GET /api/issues` and the PAT/workspace header pattern in the auth-tokens page. Every other capability is documented as product behavior or CLI usage; its HTTP endpoint, parameters, response shape and authorization are **not** publicly specified. Those rows are marked `DOCUMENTED_CAPABILITY_TRANSPORT_UNDOCUMENTED` rather than being inferred from source.
 
 ## 3. Alignment before and after
 
 | Measure | main `b48e560` | dev `73ad7eb` |
 |---|---:|---:|
-| Applicable read capabilities | 72 | 72 |
-| Implemented (REST, including partial) | 12 | 47 |
-| Implementation coverage | 16.7% | 65.3% |
+| Applicable read capabilities | 71 | 71 |
+| Implemented (REST, including partial) | 10 | 45 |
+| Implementation coverage | 14.1% | 63.4% |
 | `ALIGNED_VERIFIED` (behaviour + protocol + permission + live evidence) | 0 | 0 |
 | Strict verified alignment | 0% | 0% |
-| Partial | 7 | 7 |
+| `IMPLEMENTED_UNVERIFIED` | 5 | 5 |
+| `PARTIAL` | 7 | 7 |
 | `DOCUMENTED_CAPABILITY_TRANSPORT_UNDOCUMENTED` | 0 | 33 |
-| Missing | 58 | 25 |
-| CI-covered among implemented | 12/12 | 47/47 |
+| Missing | 59 | 26 |
+| CI-covered among implemented | 10/10 | 45/45 |
 | Live-verified this round | 0 | 0 |
-| REST coverage of applicable reads | 16.7% | 65.3% |
-| MCP coverage of applicable reads | 15.3% | 63.9% |
+| REST coverage of applicable reads | 14.1% | 63.4% |
+| MCP coverage of applicable reads | 12.7% | 62.0% |
+
+Verdict counts sum to the 71 applicable rows: baseline `5 + 7 + 59 = 71`; dev `5 + 7 + 33 + 26 = 71`.
 
 Formulas are recomputable from `03_Baseline_Alignment_Matrix.tsv` and `06_Final_Alignment_Matrix.tsv`:
 
-- inventory completeness = capabilities with a doc URL and section / all identified capabilities = 165/165.
-- applicable implementation coverage = applicable rows with `rest_support=YES` / applicable rows = 47/72.
-- strict verified alignment = `ALIGNED_VERIFIED` / applicable rows = 0/72.
-- CI coverage = applicable implemented rows with `ci_status=PASS_*` / applicable rows = 47/72.
-- live coverage = applicable rows with `live_test_status=VERIFIED` / applicable rows = 0/72.
+- inventory completeness = capabilities with a doc URL and section / all identified capabilities = 163/163.
+- applicable implementation coverage = applicable rows with `rest_support=YES` / applicable rows = 45/71.
+- strict verified alignment = `ALIGNED_VERIFIED` / applicable rows = 0/71.
+- CI coverage = applicable implemented rows with `ci_status=PASS_*` / applicable rows = 45/71.
+- live coverage = applicable rows with `live_test_status=VERIFIED` / applicable rows = 0/71.
 
 `PARTIAL` is never counted as strict alignment. `UNKNOWN` and transport-undocumented rows are disclosed separately and are not excluded from the denominator.
 
@@ -74,14 +79,14 @@ Every PR was retargeted to `dev`, synced to the current base, passed the `test` 
 
 ## 5. What is still missing
 
-- **Live qualification is blocked.** No Multica PAT, gateway bearer, OAuth token, or CI environment secret is available in this workspace. `.dev.vars` is absent, the repository has zero Actions secrets and zero environments, and the Cloudflare token is read-only. Therefore every `live_test_status` is `NOT_VERIFIED_NO_CREDENTIALS`; no live PASS is claimed.
+- **Live qualification is blocked.** No Multica PAT, gateway bearer, OAuth token, or CI environment secret is available in this workspace. `.dev.vars` is absent, the repository has zero Actions secrets and zero environments, and the production host is unreachable from this environment. Therefore every `live_test_status` is `NOT_VERIFIED_NO_CREDENTIALS`; no live PASS is claimed.
 - **Analytics, autopilots, inbox, workspace docs, issue search, custom properties, run messages, runtime detail** remain missing. Most have no documented HTTP contract; inbox and docs also need a privacy/scope decision.
-- **Writes remain native.** Assignment, status, comments, wakeups, autopilot control and quick actions can trigger runs; they need confirmation, idempotency and audit design before exposure.
+- **Writes remain native.** Assignment, status, comments, wakeups, autopilot control and quick actions can trigger runs. The concrete risks are unintended execution and duplicate runs; the current bearer/project controls do not provide per-action confirmation or idempotency. Each write route would need a confirmation input and an idempotency key before exposure. This is a bounded, per-operation decision, not a blanket enterprise gate.
 - **CodeRabbit quota** prevented a CodeRabbit review of the latest heads. Devin Review and Sourcery did review them; the gap is recorded rather than hidden.
 
 ## 6. Verdict
 
-Code, documentation, CI and review convergence are complete for the read-only scope. Live end-to-end qualification and deployment are blocked by missing credentials and read-only deployment permission.
+Code, documentation, CI and review convergence are complete for the read-only scope. Live end-to-end qualification and deployment verification are blocked by missing credentials and network reachability.
 
 **Final verdict: `PARTIAL_DELIVERY_WITH_EXPLICIT_BLOCKERS`.**
 
