@@ -1,4 +1,5 @@
 # Multica Official API — Read Capability Inventory (initial evidence baseline)
+> **HISTORICAL MATERIAL (2026-12-05).** This inventory was derived from upstream router source and is **not** an official-documentation audit. It must not be used to compute official capability alignment or to justify new endpoints. The authoritative register, inventory and matrices live in [`docs/audit/`](../audit/00_Executive_Summary.md). Retained only as investigation history.
 
 Source: [multica-ai/multica server/cmd/server/router.go](https://github.com/multica-ai/multica/blob/main/server/cmd/server/router.go), blob SHA `aafd2daab8f5933d67c8b8ec299b074ba83b517d`, inspected 2026-12-04.
 
