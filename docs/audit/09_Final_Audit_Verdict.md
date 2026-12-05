@@ -24,7 +24,7 @@ The read-only engineering scope is complete and merged into `dev`; the official 
 | Review closure | PASS for code PRs | Latest head: `test` + Devin + Sourcery; zero unresolved threads at merge; CodeRabbit skipped due to quota and is recorded |
 | Live E2E | **BLOCKED** | No PAT, no Actions secrets, no environment, no local `.dev.vars`; runnable check is `npm run test:live` |
 | Post-deploy smoke | **BLOCKED (network)** | TLS handshake failure to the production host from this environment |
-| Release to main | See release PR | Only after all code/CI/review gates pass |
+| Release to main | PASS | PR #23 merged at `cd6e706`; main CI success |
 | Deployment | Conditional | Workers write permission is available; live verification remains blocked |
 
 ## What is proven

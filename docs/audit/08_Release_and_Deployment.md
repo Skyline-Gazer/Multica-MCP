@@ -5,8 +5,8 @@
 | Item | Value |
 |---|---|
 | Development branch | `dev` |
-| Frozen code candidate | `aad3a78b364aa2455f99a19ad9a42fcae9a3d1a9` (release PR may add docs-only commits) |
-| Candidate CI | `test` success, run [47519481334](https://github.com/Skyline-Gazer/Multica-MCP/actions/runs/47519481334/job/145672375774) / [47519487135](https://github.com/Skyline-Gazer/Multica-MCP/actions/runs/47519487135/job/145672393574) |
+| Frozen code candidate | `4baca3b59854467d13c78208d7d2d6c3139ac3dd` (release PR may add docs-only commits) |
+| Candidate CI | `test` success, run [47523398848](https://github.com/Skyline-Gazer/Multica-MCP/actions/runs/47523398848/job/145684470113) |
 | Previous `main` | `b48e560ac921f37d2a62cac0ef287bd4a34e34ff` |
 | Release method | merge commit, `dev` → `main` PR |
 
@@ -18,8 +18,8 @@
 | Governance merged | YES (#21, `6f3bbf4`) |
 | Lockfile merged | YES (#22, `e5442b4`) |
 | Audit docs merged | YES (#17, `249ae14`) |
-| Release review findings fixed | YES (#24 `a2c8e55`, #25 `e893d77`, #27 `aad3a78`) |
-| Candidate CI green on latest head | YES at `aad3a78` |
+| Release review findings fixed | YES (#24 `a2c8e55`, #25 `e893d77`, #27 `4baca3b`) |
+| Candidate CI green on latest head | YES at `4baca3b` |
 | Review threads resolved | YES |
 | Live E2E | **BLOCKED** (no credentials) |
 | Deployment permission | Workers write is available to the authenticated Wrangler token |
@@ -37,7 +37,7 @@
 
 ## 4. Release outcome
 
-The code may be merged to `main` only after all code/CI/review gates pass. **Deployment must wait until the Owner sets `OAUTH_CLIENT_ID`** to the client ID(s) of the trusted ChatGPT/Gemini OAuth applications; otherwise the mandatory client pinning would reject all OAuth tokens. This is an explicit deployment blocker, not a code failure.
+The release PR #23 was merged to `main` at `cd6e70632bedb1e9379544b233430ca037a3b4a6`; main CI `test` succeeded (run 47523657993). **Deployment must wait until the Owner sets `OAUTH_CLIENT_ID`** to the client ID(s) of the trusted ChatGPT/Gemini OAuth applications; otherwise the mandatory client pinning would reject all OAuth tokens. This is an explicit deployment blocker, not a code failure.
 
 After that prerequisite:
 
