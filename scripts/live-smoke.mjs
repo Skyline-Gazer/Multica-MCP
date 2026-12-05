@@ -16,11 +16,22 @@ if (!/^https:\/\//.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.t
   console.error("LIVE_SMOKE_BLOCKED GATEWAY_URL must be HTTPS (HTTP only for localhost)");
   process.exit(EXIT.BLOCKED);
 }
+let parsedBase;
+try {
+  parsedBase = new URL(base);
+} catch {
+  console.error("LIVE_SMOKE_BLOCKED GATEWAY_URL is not a valid URL");
+  process.exit(EXIT.BLOCKED);
+}
+if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+  console.error("LIVE_SMOKE_BLOCKED LIVE_SMOKE_TIMEOUT_MS must be a positive number");
+  process.exit(EXIT.BLOCKED);
+}
 
 class SmokeFailure extends Error {}
 class FixtureRequired extends Error {}
 const auth = { Authorization: "Bearer " + token, Accept: "application/json" };
-const origin = new URL(base).origin;
+const origin = parsedBase.origin;
 
 async function request(path, init = {}) {
   const response = await fetch(new URL(path, base), {
@@ -37,7 +48,7 @@ async function restJson(path) {
   const response = await request(path);
   if (!response.ok) throw new SmokeFailure(`${path} HTTP ${response.status}`);
   const type = response.headers.get("content-type") ?? "";
-  if (!type.includes("application/json")) throw new SmokeFailure(`${path} unexpected content-type`);
+  if (!type.toLowerCase().includes("application/json")) throw new SmokeFailure(`${path} unexpected content-type`);
   try {
     return await response.json();
   } catch {
@@ -51,8 +62,8 @@ let sequence = 0;
 
 function parseSse(text) {
   const messages = [];
-  for (const block of text.split(/\r?\n\r?\n/)) {
-    const data = block.split(/\r?\n/).filter(line => line.startsWith("data:")).map(line => line.slice(5).trim()).join("\n");
+  for (const block of text.replace(/\r\n?/g, "\n").split(/\n\n/)) {
+    const data = block.split("\n").filter(line => line.startsWith("data:")).map(line => line.slice(5).trim()).join("\n");
     if (data) messages.push(JSON.parse(data));
   }
   return messages;
@@ -76,7 +87,7 @@ async function rpc(method, params, { notification = false } = {}) {
   const type = response.headers.get("content-type") ?? "";
   let message;
   try {
-    if (type.includes("text/event-stream")) {
+    if (type.toLowerCase().includes("text/event-stream")) {
       const messages = parseSse(await response.text());
       message = messages.find(item => item.id === id);
       if (!message) throw new SmokeFailure(`MCP ${method} had no matching SSE response`);
@@ -117,6 +128,22 @@ function arrayFrom(value) {
   return null;
 }
 
+function idsOf(records, label) {
+  if (records.length && records.some(record => !record?.id)) throw new SmokeFailure(`${label} returned records without ids`);
+  return new Set(records.map(record => record?.id).filter(Boolean));
+}
+
+function sameSet(left, right) {
+  return left.size === right.size && [...left].every(value => right.has(value));
+}
+
+function validateTsv(text) {
+  const lines = text.trim().split(/\r?\n/).filter(line => !line.startsWith("#"));
+  const header = lines[0]?.split("\t") ?? [];
+  if (!header.includes("identifier") || !header.includes("status")) throw new SmokeFailure("TSV issue projection missing requested columns");
+  if (lines.slice(1).some(line => line.split("\t").length !== header.length)) throw new SmokeFailure("TSV issue projection has inconsistent columns");
+}
+
 async function run() {
   const diagnostics = await restJson("/api/v1/diagnostics?probe=upstream");
   if (diagnostics.configured !== true || diagnostics.upstream?.account?.status !== "PASS") {
@@ -144,28 +171,27 @@ async function run() {
   if (!restProjects) throw new SmokeFailure("REST projects returned an unexpected shape");
   const mcpProjects = arrayFrom(parseToolJson(await callTool("list_projects", { view: "compact", format: "json" }), "list_projects"));
   if (!mcpProjects) throw new SmokeFailure("MCP list_projects returned an unexpected shape");
-  const projectIds = new Set([...restProjects, ...mcpProjects].map(project => project?.id).filter(Boolean));
-  if (projectIds.size === 0) throw new FixtureRequired("no project available");
+  const restProjectIds = idsOf(restProjects, "REST projects");
+  const mcpProjectIds = idsOf(mcpProjects, "MCP programs");
+  if (!sameSet(restProjectIds, mcpProjectIds)) throw new SmokeFailure("REST and MCP project lists differ");
+  if (restProjectIds.size === 0) throw new FixtureRequired("no project available");
 
   const restIssues = arrayFrom(await restJson("/api/v1/issues?view=compact&format=json&limit=5"));
   if (!restIssues) throw new SmokeFailure("REST issues returned an unexpected shape");
   const mcpIssues = arrayFrom(parseToolJson(await callTool("list_issues", { view: "compact", format: "json", limit: 5 }), "list_issues"));
   if (!mcpIssues) throw new SmokeFailure("MCP list_issues returned an unexpected shape");
-  const restIssueIds = new Set(restIssues.map(issue => issue?.id).filter(Boolean));
-  const mcpIssueIds = new Set(mcpIssues.map(issue => issue?.id).filter(Boolean));
-  if (restIssueIds.size && mcpIssueIds.size) {
-    const overlap = [...restIssueIds].some(id => mcpIssueIds.has(id));
-    if (!overlap) throw new SmokeFailure("REST and MCP issue lists returned different objects");
-  }
+  const restIssueIds = idsOf(restIssues, "REST issues");
+  const mcpIssueIds = idsOf(mcpIssues, "MCP issues");
+  if (!sameSet(restIssueIds, mcpIssueIds)) throw new SmokeFailure("REST and MCP issue lists differ");
 
   const tsv = await callTool("list_issues", { view: "compact", format: "tsv", fields: "identifier,status" });
-  if (!tsv.includes("\t")) throw new SmokeFailure("TSV issue projection had no tab-separated columns");
+  validateTsv(tsv);
 
   const issueId = [...restIssueIds][0] ?? [...mcpIssueIds][0];
   if (!issueId) throw new FixtureRequired("no issue available for issue-scoped tools");
 
   const issue = parseToolJson(await callTool("get_issue", { issue_id: issueId, view: "compact", format: "json" }), "get_issue");
-  if (!issue?.data?.id) throw new SmokeFailure("get_issue returned no issue data");
+  if (!issue?.data?.id || issue.data.id.toLowerCase() !== issueId.toLowerCase()) throw new SmokeFailure("get_issue returned a different issue");
 
   for (const [name, args] of [
     ["get_issue_comments", { issue_id: issueId, view: "compact", format: "json" }],
@@ -185,18 +211,24 @@ async function run() {
     throw new SmokeFailure("reference delivery returned no signed resource URL");
   }
   const redeemed = await callTool("fetch_resource", { url: referenceUrl });
-  if (!redeemed.trim()) throw new SmokeFailure("reference redemption returned empty content");
+  let redeemedJson;
+  try {
+    redeemedJson = JSON.parse(redeemed);
+  } catch {
+    throw new SmokeFailure("reference redemption returned invalid JSON");
+  }
+  if (!redeemedJson || typeof redeemedJson !== "object") throw new SmokeFailure("reference redemption returned no object");
 
   return {
-    projects: projectIds.size,
-    issues: restIssueIds.size || mcpIssueIds.size,
+    projects: restProjectIds.size,
+    issue_samples: restIssueIds.size,
     tools: names.size,
   };
 }
 
 try {
   const result = await run();
-  console.log(`LIVE_SMOKE_PASS projects=${result.projects} issues=${result.issues} tools=${result.tools}`);
+  console.log(`LIVE_SMOKE_PASS projects=${result.projects} issue_samples=${result.issue_samples} tools=${result.tools}`);
   process.exit(EXIT.PASS);
 } catch (error) {
   if (error instanceof FixtureRequired) {

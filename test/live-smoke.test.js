@@ -23,7 +23,7 @@ function startGateway(mode) {
     }
     if (req.method === "GET" && req.url.startsWith("/api/v1/projects")) return send(200, { data: [{ id: P }] });
     if (req.method === "GET" && req.url.startsWith("/api/v1/issues")) {
-      const items = mode === "empty" ? [] : [{ id: I, identifier: "ABC-1" }];
+      const items = mode === "empty" ? [] : mode === "malformed" ? [{ identifier: "ABC-1" }] : [{ id: I, identifier: "ABC-1" }];
       return send(200, { data: { items } });
     }
     if (req.method === "POST" && req.url === "/mcp") {
@@ -37,12 +37,13 @@ function startGateway(mode) {
         }
         const reply = (result, error) => {
           const payload = { jsonrpc: "2.0", id: message.id, ...(error ? { error } : { result }) };
-          if (mode === "sse") {
-            res.writeHead(200, { "content-type": "text/event-stream" });
-            return res.end(`event: message\ndata: ${JSON.stringify(payload)}\n\n`);
+          if (mode === "sse" || mode === "mixed") {
+            res.writeHead(200, { "content-type": mode === "mixed" ? "Text/Event-Stream" : "text/event-stream" });
+            const separator = mode === "mixed" ? "\r" : "\n";
+            return res.end(`event: message${separator}data: ${JSON.stringify(payload)}${separator}${separator}`);
           }
           if (mode === "badJson" && message.method === "tools/list") return send(200, "{not json", "application/json");
-          return send(200, payload);
+          return send(200, payload, mode === "mixed" ? "Application/JSON" : "application/json");
         };
         if (message.method === "initialize") return reply({ protocolVersion: "2025-11-25", capabilities: {}, serverInfo: { name: "mock" } });
         if (message.method === "tools/list") {
@@ -53,10 +54,14 @@ function startGateway(mode) {
           if (mode === "toolError" && name === "get_issue") return reply({ isError: true, content: [{ type: "text", text: "upstream failed" }] });
           const text = (() => {
             if (name === "list_projects") return JSON.stringify({ data: [{ id: P }] });
-            if (name === "list_issues") return args?.format === "tsv" ? "identifier\tstatus\n" : JSON.stringify({ data: { items: mode === "empty" ? [] : [{ id: I, identifier: "ABC-1" }] } });
+            if (name === "list_issues") {
+              if (args?.format === "tsv") return mode === "badTsv" ? "metadata\tvalue\n" : "identifier\tstatus\n";
+              const item = mode === "mismatch" ? { id: "44444444-4444-4444-8444-444444444444" } : { id: I, identifier: "ABC-1" };
+              return JSON.stringify({ data: { items: mode === "empty" ? [] : [item] } });
+            }
             if (name === "get_issue") return JSON.stringify({ data: { id: I } });
             if (name === "get_issue_comments") return args?.delivery === "reference" ? JSON.stringify({ resource: { url: "/api/v1/resources/abc.json" } }) : JSON.stringify({ data: [] });
-            if (name === "fetch_resource") return JSON.stringify({ data: [] });
+            if (name === "fetch_resource") return mode === "refText" ? "not-json" : JSON.stringify({ data: [] });
             return JSON.stringify({ data: [] });
           })();
           return reply({ content: [{ type: "text", text }] });
@@ -91,8 +96,8 @@ async function withGateway(mode, fn) {
 
 const baseEnv = { GATEWAY_URL: "", MCP_ACCESS_TOKEN: TOKEN, LIVE_SMOKE_TIMEOUT_MS: "5000" };
 
-test("live smoke passes against JSON and SSE MCP transports", async () => {
-  for (const mode of ["json", "sse"]) {
+test("live smoke passes against JSON, SSE and mixed-case/CR transports", async () => {
+  for (const mode of ["json", "sse", "mixed"]) {
     await withGateway(mode, async url => {
       const result = await runScript({ ...baseEnv, GATEWAY_URL: url });
       assert.equal(result.code, 0, result.stderr);
@@ -113,6 +118,16 @@ test("live smoke fails on tool-level errors, invalid JSON and redirects", async 
   }
 });
 
+test("live smoke fails on inconsistent lists, malformed records, broken TSV and non-JSON reference", async () => {
+  for (const [mode, pattern] of [["mismatch", /lists differ/], ["malformed", /without ids/], ["badTsv", /missing requested columns/], ["refText", /invalid JSON/]]) {
+    await withGateway(mode, async url => {
+      const result = await runScript({ ...baseEnv, GATEWAY_URL: url });
+      assert.equal(result.code, 1, result.stderr);
+      assert.match(result.stderr, pattern);
+    });
+  }
+});
+
 test("live smoke reports partial when no issue fixture exists", async () => {
   await withGateway("empty", async url => {
     const result = await runScript({ ...baseEnv, GATEWAY_URL: url });
@@ -128,4 +143,10 @@ test("live smoke blocks on missing credentials and insecure remote URLs", async 
   const insecure = await runScript({ GATEWAY_URL: "http://example.com", MCP_ACCESS_TOKEN: TOKEN });
   assert.equal(insecure.code, 2);
   assert.match(insecure.stderr, /must be HTTPS/);
+  const badUrl = await runScript({ GATEWAY_URL: "https://", MCP_ACCESS_TOKEN: TOKEN });
+  assert.equal(badUrl.code, 2);
+  assert.match(badUrl.stderr, /not a valid URL/);
+  const badTimeout = await runScript({ GATEWAY_URL: "https://example.com", MCP_ACCESS_TOKEN: TOKEN, LIVE_SMOKE_TIMEOUT_MS: "0" });
+  assert.equal(badTimeout.code, 2);
+  assert.match(badTimeout.stderr, /positive number/);
 });
