@@ -20,7 +20,7 @@ Each row is the latest candidate HEAD at merge time. Two `test` entries exist be
 
 Merge commits: #6 `d9aa6aa`, #8 `fd44a20`, #9 `af7c3e4`, #10 `088d8af`, #11 `aa2368b`, #12 `550f29b`, #13 `4b06361`, #14 `73ad7eb`, #15 `464c29a`.
 
-Dev integration candidate: `73ad7eb1643231f6b1ad5689a695cd6b0f630ee0`; push CI `test` success: https://github.com/Skyline-Gazer/Multica-MCP/actions/runs/47515417530/job/145659749296.
+Dev integration candidate: `e5442b409572b827f70e7fee4bd36acb5546cf8c`; push CI `test` success: https://github.com/Skyline-Gazer/Multica-MCP/actions/runs/47517594386/job/145666490964.
 
 ## 2. What CI covers
 

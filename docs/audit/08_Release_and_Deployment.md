@@ -5,8 +5,8 @@
 | Item | Value |
 |---|---|
 | Development branch | `dev` |
-| Frozen candidate | `73ad7eb1643231f6b1ad5689a695cd6b0f630ee0` |
-| Candidate CI | `test` success, run [47515417530](https://github.com/Skyline-Gazer/Multica-MCP/actions/runs/47515417530/job/145659749296) |
+| Frozen candidate | `e5442b409572b827f70e7fee4bd36acb5546cf8c` |
+| Candidate CI | `test` success, run [47517594386](https://github.com/Skyline-Gazer/Multica-MCP/actions/runs/47517594386/job/145666490964) |
 | Previous `main` | `b48e560ac921f37d2a62cac0ef287bd4a34e34ff` |
 | Release method | merge commit, `dev` → `main` PR |
 
@@ -15,8 +15,10 @@
 | Gate | Status |
 |---|---|
 | All development PRs merged to `dev` | YES (#6, #8, #9, #10, #11, #12, #13, #14, #15) |
-| Audit and governance docs merged | see PR #17 and #21 |
-| Candidate CI green on latest head | YES at `73ad7eb`; re-verified after documentation PRs |
+| Governance merged | YES (#21, `6f3bbf4`) |
+| Lockfile merged | YES (#22, `e5442b4`) |
+| Audit docs merged | PR #17 (this PR) |
+| Candidate CI green on latest head | YES at `e5442b4`; re-verified after documentation PRs |
 | Review threads resolved | YES |
 | Live E2E | **BLOCKED** (no credentials) |
 | Deployment permission | Workers write is available to the authenticated Wrangler token; deployment is technically possible |

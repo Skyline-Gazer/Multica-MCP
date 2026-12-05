@@ -1,6 +1,6 @@
 # Executive Summary — Official Multica Documentation Audit
 
-Date: 2026-12-05. Repository: `Skyline-Gazer/Multica-MCP`. Integration branch: `dev` at `73ad7eb1643231f6b1ad5689a695cd6b0f630ee0` (after PR #15 and all read-parity PRs).
+Date: 2026-12-05. Repository: `Skyline-Gazer/Multica-MCP`. Integration branch: `dev` at `e5442b409572b827f70e7fee4bd36acb5546cf8c` (after PR #15 and all read-parity PRs).
 
 ## 1. What was audited
 
@@ -33,7 +33,7 @@ The three documented HTTP examples are `GET /api/me`, `GET /api/issues` and the 
 
 ## 3. Alignment before and after
 
-| Measure | main `b48e560` | dev `73ad7eb` |
+| Measure | main `b48e560` | dev `e5442b4` |
 |---|---:|---:|
 | Applicable read capabilities | 71 | 71 |
 | Implemented (REST, including partial) | 10 | 45 |
