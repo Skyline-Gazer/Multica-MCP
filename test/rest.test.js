@@ -199,6 +199,10 @@ test("wrapped duplicates, activity, progress and bare MCP lists",async()=>{
  assert.deepEqual((await prog.json()).data,[{id:P}]);
  const breakdown=await handleRest(req("/api/v1/projects/"+P+"/progress"),env,async()=>Response.json({completed:1,segments:[{name:"a",nested:{x:1}}],trend:[{week:1}]}));
  const bd=(await breakdown.json()).data;assert.deepEqual(bd.segments,[{name:"a"}]);assert.deepEqual(bd.trend,[{week:1}]);
+ const chosen=await handleRest(req("/api/v1/projects/"+P+"/progress?fields=completed,trend"),env,async()=>Response.json({completed:1,trend:[{week:1}]}));
+ assert.deepEqual((await chosen.json()).data,{completed:1,trend:[{week:1}]});
+ const only=await handleRest(req("/api/v1/projects/"+P+"/progress?fields=trend"),env,async()=>Response.json({trend:[{week:1}]}));
+ assert.equal(only.status,200);assert.deepEqual((await only.json()).data,{trend:[{week:1}]});
  const bare=await handleRest(req("/api/v1/agents/"+I+"/mcp-servers?fields=url"),env,async()=>Response.json([{id:I,command:"x"},{id:I,url:"https://mcp.example/x"}]));
  assert.deepEqual((await bare.json()).data,[{},{url:"https://mcp.example"}]);
 });

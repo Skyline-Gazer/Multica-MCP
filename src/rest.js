@@ -104,14 +104,16 @@ function scalarRecord(record) {
   return selected;
 }
 function progressPreview(record,fields,explicit) {
-  if(explicit)return selectRecord(record,fields);
   let preview={};
   try{preview=selectRecord(record,fields);}catch{}
   for(const key of ["segments","trend"]) {
+    if(!fields.includes(key))continue;
     const value=record?.[key];
     if(Array.isArray(value))preview[key]=value.map(item=>{try{return scalarRecord(item);}catch{return {};}});
   }
-  return preview;
+  if(Object.keys(preview).length)return preview;
+  if(explicit)throw Error("unsupported_compact_shape");
+  return {};
 }
 function compact(data,route,fields,explicit=false) {
   if(data===null)return null;
