@@ -12,10 +12,13 @@ Enforce, deterministically and without an LLM in the loop:
 
 ## Implementation
 
-- Script: `scripts/governance-check.mjs` (`branch-route`, `review-closure`).
+- Script: `scripts/governance-check.mjs` (`branch-route`, `review-closure`); any other mode fails closed.
 - Workflow: `.github/workflows/governance.yml`.
+- Trusted code: the workflow checks out the script from `github.event.pull_request.base.sha`, not from the PR head, so a PR cannot rewrite the gate that evaluates it.
 - Permissions: `contents: read`, `pull-requests: read`, `statuses: read`, `checks: read`. No secrets, no write scopes. Fork PRs therefore cannot obtain credentials or write access.
-- Data sources: REST pull request, REST commit statuses, GraphQL review threads.
+- Data sources: REST pull request, paginated REST commit statuses, paginated GraphQL review threads.
+- Devin status must be `success` and its `target_url` must point at this PR on `app.devin.ai`; a same-named status from another publisher does not pass.
+- The PR head is re-read after all checks; an advance during evaluation fails the gate.
 - Exit behavior: any failure prints `::error::…` and fails the job.
 
 ## Race handling
@@ -23,7 +26,7 @@ Enforce, deterministically and without an LLM in the loop:
 Review bots and CI finish after the PR event that starts the workflow. The gate is therefore **advisory**, not a Required check:
 
 - The native ruleset already enforces the `test` check and review-thread resolution at merge time.
-- If the gate runs before Devin finishes, it fails visibly and can be re-run with `workflow_dispatch` or the next push.
+- If the gate runs before Devin finishes, it fails visibly and can be refreshed with **Re-run jobs** on the same PR check, or the next push. There is no `workflow_dispatch` path that would skip the `pull_request` context.
 - It is not made Required until a deterministic refresh strategy exists. GitHub Actions has no event for review-thread resolution, so a Required gate could otherwise stay failed after a legitimate resolution.
 - No constant polling service, lock, or extra infrastructure is introduced.
 

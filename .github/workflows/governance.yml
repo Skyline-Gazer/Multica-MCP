@@ -2,26 +2,27 @@ name: Governance
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review]
-  workflow_dispatch:
 permissions:
   contents: read
   pull-requests: read
   statuses: read
   checks: read
 concurrency:
-  group: governance-${{ github.event.pull_request.number || github.ref }}
+  group: governance-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
   branch-route:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
+      # Run the governance script from the trusted base revision, never from the PR.
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .governance
           sparse-checkout: scripts
           sparse-checkout-cone-mode: false
       - name: Branch route
-        run: node scripts/governance-check.mjs branch-route
+        run: node .governance/scripts/governance-check.mjs branch-route
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -32,15 +33,16 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
   review-closure:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .governance
           sparse-checkout: scripts
           sparse-checkout-cone-mode: false
       - name: Review closure
-        run: node scripts/governance-check.mjs review-closure
+        run: node .governance/scripts/governance-check.mjs review-closure
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
