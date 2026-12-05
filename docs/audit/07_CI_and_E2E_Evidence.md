@@ -58,7 +58,7 @@ The `test` job runs on Node 24 and executes:
 - `ALIGNED_VERIFIED` is 0 because live evidence is required by the definition.
 - Mock/CI success proves code paths, not upstream compatibility.
 
-A runnable live check is committed at `scripts/live-smoke.mjs` (`npm run test:live`). Without credentials it exits `LIVE_SMOKE_BLOCKED` with code 2 and prints no secret values. With credentials it checks diagnostics, an issue list and MCP initialize/tools-list.
+A runnable live check is committed at `scripts/live-smoke.mjs` (`npm run test:live`) and the machine-readable boundary is `11_E2E_Qualification_Matrix.tsv`. The manual, protected `Live Qualification` workflow is `.github/workflows/live-qualification.yml`; it was not triggered. It exercises the real gateway with `GATEWAY_URL` and `MCP_ACCESS_TOKEN`. Without credentials it exits `LIVE_SMOKE_BLOCKED` with code 2 and prints no secret values. With credentials it checks diagnostics, an issue list and MCP initialize/tools-list.
 
 To unblock, the Owner must provide one of:
 

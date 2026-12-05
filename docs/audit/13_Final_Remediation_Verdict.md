@@ -1,0 +1,36 @@
+# Final Remediation Verdict
+
+## Decision
+
+`REMEDIATION_READY_FOR_OWNER_MERGE`
+
+The engineering remediation is complete in open PRs. No production deployment, Auth0 change, secret change or live E2E was performed. Merge and runtime activation remain Owner decisions.
+
+## Work package status
+
+| WP | Status | Evidence |
+|---|---|---|
+| WP-01 Live smoke | DONE in PR #33 | Full MCP lifecycle + tools/call; JSON/SSE; exit codes; tests |
+| WP-02 E2E matrix | DONE in PR #34 | 43-row matrix; validator; manual protected workflow; no live triggered |
+| WP-03 Audit reconciliation | DONE in PR #38 | Counting units and labels reconciled; strict alignment unchanged at 0 |
+| WP-04 Governance | DONE with platform constraint in PR #36 | `pull_request_target` blocked; `pull_request` advisory gate; activation readiness |
+| WP-05 Review | IN PROGRESS | Latest-head CI/review evidence per PR |
+| WP-06 Convergence | DONE in PR #38 | Branch/issue/PR classification; no deletions |
+
+## What is proven
+
+- The live smoke now performs actual MCP `tools/call` operations and distinguishes PASS/FAIL/BLOCKED/PARTIAL.
+- The E2E matrix covers every operation and cannot claim PASS without live evidence.
+- Governance runs again after the platform block; branch-route correctly rejects a wrong-route PR and review-closure rejects pending/stale/unresolved states.
+- Audit counts have explicit units and no strict alignment is inflated.
+
+## What is not proven
+
+- Live REST/MCP behavior against the real Multica API.
+- OAuth refresh/revocation against Auth0.
+- Production behavior of the candidate.
+- Live alignment above 0/71.
+
+## Merge boundary
+
+PRs #33, #34, #36, #38 are `READY_FOR_OWNER_MERGE` after latest-head CI and review. They are not merged by the implementation agent.

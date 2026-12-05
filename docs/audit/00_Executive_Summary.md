@@ -33,7 +33,7 @@ The three documented HTTP examples are `GET /api/me`, `GET /api/issues` and the 
 
 ## 3. Alignment before and after
 
-| Measure | main `b48e560` | dev `4baca3b` |
+| Measure | Historical Baseline `b48e560` | Release Candidate `4baca3b` / Current Main `073d68a` |
 |---|---:|---:|
 | Applicable read capabilities | 71 | 71 |
 | Implemented (REST, including partial) | 10 | 45 |
@@ -44,19 +44,20 @@ The three documented HTTP examples are `GET /api/me`, `GET /api/issues` and the 
 | `PARTIAL` | 7 | 7 |
 | `DOCUMENTED_CAPABILITY_TRANSPORT_UNDOCUMENTED` | 0 | 33 |
 | Missing | 59 | 26 |
-| CI-covered among implemented (tool registration + smoke) | 10/10 | 45/45 |
+| CI tool-registration coverage among implemented | 10/10 | 45/45 (registration only; 0 live) |
 | Live-verified this round | 0 | 0 |
+| Production deployed version | — | Worker version `fe8c0d11` (pre-release; Git SHA unlinked) |
 | REST coverage of applicable reads | 14.1% | 63.4% |
 | MCP coverage of applicable reads | 12.7% | 62.0% |
 
 Verdict counts sum to the 71 applicable rows: baseline `5 + 7 + 59 = 71`; dev `5 + 7 + 33 + 26 = 71`.
 
-Formulas are recomputable from `03_Baseline_Alignment_Matrix.tsv` and `06_Final_Alignment_Matrix.tsv`:
+Formulas and counting units are reconciled in `10_Audit_Evidence_Reconciliation.md`; they are recomputable from `03_Baseline_Alignment_Matrix.tsv` and `06_Final_Alignment_Matrix.tsv`:
 
 - inventory completeness = capabilities with a doc URL and section / all identified capabilities = 163/163.
 - applicable implementation coverage = applicable rows with `rest_support=YES` / applicable rows = 45/71.
 - strict verified alignment = `ALIGNED_VERIFIED` / applicable rows = 0/71.
-- CI coverage = applicable implemented rows with `ci_status=PASS_*` / applicable rows = 45/71.
+- CI tool-registration coverage = applicable implemented rows with `ci_status=PASS_*` / applicable rows = 45/71; this is not behavior or live verification.
 - live coverage = applicable rows with `live_test_status=VERIFIED` / applicable rows = 0/71.
 
 `PARTIAL` is never counted as strict alignment. `UNKNOWN` and transport-undocumented rows are disclosed separately and are not excluded from the denominator.

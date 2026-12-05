@@ -1,8 +1,10 @@
 # Final Audit Verdict
 
-## Decision
+## Decision (historical round)
 
 `PARTIAL_DELIVERY_WITH_EXPLICIT_BLOCKERS`
+
+This verdict describes the PR #23 release. The current remediation round is tracked in `13_Final_Remediation_Verdict.md`.
 
 The read-only engineering scope is complete and merged into `dev`; the official documentation audit is complete; the ruleset is active and functionally qualified. Live end-to-end qualification and the post-deploy smoke test are blocked by missing credentials and an environment-level TLS failure, so a full `AUDIT_AND_RELEASE_PASS` is not claimed.
 
