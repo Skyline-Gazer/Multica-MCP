@@ -46,7 +46,7 @@ The three documented HTTP examples are `GET /api/me`, `GET /api/issues` and the 
 | Missing | 59 | 26 |
 | CI tool-registration coverage among implemented | 10/10 | 45/45 (registration only; 0 live) |
 | Live-verified this round | 0 | 0 |
-| Production deployed version | — | Worker version `fe8c0d11` (pre-release; Git SHA unlinked) |
+| Production deployed version | — | Production Worker version `51b90035...` (from the Cloudflare API; Git SHA unlinked) |
 | REST coverage of applicable reads | 14.1% | 63.4% |
 | MCP coverage of applicable reads | 12.7% | 62.0% |
 

@@ -9,7 +9,7 @@ Date: 2026-12-05. This document fixes counting-unit and labeling ambiguities in 
 | Historical Baseline | Last `main` before the read-parity work | `b48e560ac921f37d2a62cac0ef287bd4a34e34ff` |
 | Release Candidate | Frozen code candidate reviewed for release | `4baca3b59854467d13c78208d7d2d6c3139ac3dd` |
 | Current Main | Repository `main` after the release/docs merges | `073d68a8bc6870be5f9cd065c9c14f18e968ff14` |
-| Deployed Production | Running Worker version observed through Wrangler | version `fe8c0d11`; Git commit not linked |
+| Deployed Production | Running Worker version observed through Wrangler | version `51b90035c8df440c81db049cd37c43b7`; Git commit not linked |
 
 `Current Main` contains the same code as the Release Candidate plus docs-only merges. `Deployed Production` is older than both and is not evidence for the new code.
 
@@ -67,7 +67,7 @@ Strict `ALIGNED_VERIFIED` remains **0**. `PARTIAL` is not counted as strict alig
 
 ## Production identifiers
 
-- Worker version observed: `fe8c0d11` (Wrangler deployments status).
+- Worker version observed: `51b90035c8df440c81db049cd37c43b7` (Wrangler deployments status).
 - Version tag / Git commit: not linked by the deployment record.
 - Repository Release Candidate: `4baca3b`.
 - Current Main: `073d68a`.
