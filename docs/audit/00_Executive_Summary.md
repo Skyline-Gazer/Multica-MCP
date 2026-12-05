@@ -33,7 +33,7 @@ The three documented HTTP examples are `GET /api/me`, `GET /api/issues` and the 
 
 ## 3. Alignment before and after
 
-| Measure | main `b48e560` | dev `e5442b4` |
+| Measure | main `b48e560` | dev `e893d77` |
 |---|---:|---:|
 | Applicable read capabilities | 71 | 71 |
 | Implemented (REST, including partial) | 10 | 45 |
