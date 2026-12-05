@@ -2,6 +2,12 @@ import { authorized, configured, configurationDiagnostics, validClientSecret, ex
 import { formats, deliveries, issueReference, readReference, serialize, contentTypes, byteLength, MAX_BYTES, TTL_SECONDS } from "./delivery.js";
 
 export const routes = Object.freeze([
+  {path:"/agents", operation:"list_agents", list:true, fields:["id","name","status","runtime_id","updated_at"]},
+  {path:"/skills", operation:"list_skills", list:true, fields:["id","name","title","version","updated_at"]},
+  {path:"/workflows", operation:"list_workflows", list:true, fields:["id","name","title","updated_at"]},
+  {path:"/runtimes", operation:"list_runtimes", list:true, fields:["id","name","status","updated_at"]},
+  {path:"/squads", operation:"list_squads", list:true, fields:["id","name","title","updated_at"]},
+  {path:"/issue-statuses", operation:"list_issue_statuses", list:true, fields:["id","name","type","updated_at"]},
   {path:"/projects", operation:"list_projects", fields:["id","title","name","status"]},
   {path:"/issues", operation:"list_issues", list:true, fields:["id","identifier","title","status","state","priority","updated_at","updatedAt"]},
   {path:"/project-snapshot", operation:"list_issues", list:true, snapshot:true, fields:["id","identifier","title","status","state","priority","updated_at","updatedAt"]},
@@ -15,6 +21,11 @@ export const routes = Object.freeze([
   {path:"/issues/{issue_id}/duplicates", operation:"get_issue_duplicates", fields:["id","issue_id","name","title","status","state","type","created_at","updated_at","url"]},
   {path:"/issues/{issue_id}/pinned-comments", operation:"get_issue_pinned_comments", fields:["id","issue_id","name","title","status","state","type","created_at","updated_at","url"]},
   {path:"/issues/{issue_id}/subscribers", operation:"get_issue_subscribers", fields:["id","issue_id","name","title","status","state","type","created_at","updated_at","url"]},
+  {path:"/issues/{issue_id}/timeline", operation:"get_issue_timeline", fields:["action","id","issue_id","title","name","status","state","created_at","updated_at","content","type"]},
+  {path:"/issues/{issue_id}/children", operation:"get_issue_children", fields:["id","issue_id","title","name","status","state","created_at","updated_at","content","type"]},
+  {path:"/issues/{issue_id}/labels", operation:"get_issue_labels", fields:["id","issue_id","title","name","status","state","created_at","updated_at","content","type"]},
+  {path:"/issues/{issue_id}/wakeups", operation:"get_issue_wakeups", fields:["id","issue_id","enabled","condition","target","fire_count","revision","created_at","updated_at"]},
+  {path:"/issues/{issue_id}/system-wakeups", operation:"get_issue_system_wakeups", fields:["id","issue_id","enabled","condition","target","fire_count","revision","created_at","updated_at"]},
   {path:"/issues/{issue_id}/active-task", operation:"get_active_task", fields:["id","status","state","model","provider","started_at","updated_at"]}
 ]);
 
@@ -87,10 +98,13 @@ function compact(data,route,fields) {
     if(!Array.isArray(data.tasks))throw Error("unsupported_compact_shape");
     return data.tasks.map(x=>selectRecord(x,fields));
   }
-  const keys={get_issue_metadata:["metadata","items","data"],get_issue_environments:["environments","items","data"],get_issue_pull_requests:["pull_requests","items","data"],get_issue_duplicates:["duplicates","items","data"],get_issue_pinned_comments:["pinned_comments","items","data"],get_issue_subscribers:["subscribers","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
+  const keys={get_issue_metadata:["metadata","items","data"],get_issue_environments:["environments","items","data"],get_issue_pull_requests:["pull_requests","items","data"],get_issue_duplicates:["duplicates","items","data"],get_issue_pinned_comments:["pinned_comments","items","data"],get_issue_subscribers:["subscribers","items","data"],get_issue_timeline:["timeline","entries","items","data"],get_issue_children:["issues","children","items","data"],get_issue_labels:["labels","items","data"],get_issue_wakeups:["wakeups","items","data"],get_issue_system_wakeups:["wakeups","system_wakeups","items","data"],get_issue_comments:["comments","items","data"],get_issue_runs:["runs","task_runs","items","data"],get_issue_usage:["usage","items","data"],get_active_task:["task","active_task","data"]}[route.operation]??[];
   for(const key of keys) {
     if(!Object.hasOwn(data,key))continue;
-    const value=data[key];
+    let value=data[key];
+    if(value&&typeof value==="object"&&!Array.isArray(value)) {
+      for(const nested of keys) if(Array.isArray(value[nested])){value=value[nested];break;}
+    }
     if(value===null)return null;
     if(Array.isArray(value))return value.map(x=>selectRecord(x,fields));
     return selectRecord(value,fields);
