@@ -21,7 +21,16 @@ jobs:
           path: .governance
           sparse-checkout: scripts
           sparse-checkout-cone-mode: false
+      - name: Detect trusted script
+        id: detect
+        run: |
+          if [ -f .governance/scripts/governance-check.mjs ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::governance script is absent from the base revision; skipping (first rollout)"
+          fi
       - name: Branch route
+        if: steps.detect.outputs.run == 'true'
         run: node .governance/scripts/governance-check.mjs branch-route
         env:
           GH_TOKEN: ${{ github.token }}
@@ -41,7 +50,16 @@ jobs:
           path: .governance
           sparse-checkout: scripts
           sparse-checkout-cone-mode: false
+      - name: Detect trusted script
+        id: detect
+        run: |
+          if [ -f .governance/scripts/governance-check.mjs ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::governance script is absent from the base revision; skipping (first rollout)"
+          fi
       - name: Review closure
+        if: steps.detect.outputs.run == 'true'
         run: node .governance/scripts/governance-check.mjs review-closure
         env:
           GH_TOKEN: ${{ github.token }}
