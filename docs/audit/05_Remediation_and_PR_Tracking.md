@@ -22,10 +22,10 @@ All existing development PRs were retargeted from `main` to `dev`; no duplicate 
 
 | PR | Branch | Scope | Required evidence |
 |---:|---|---|---|
-| TBD | `docs/official-docs-audit-20261205` | Official documentation register, capability inventory, baseline/final matrices, gap analysis, E2E and release evidence | CI `test`; Devin/Sourcery review; audit TSVs recomputable |
-| TBD | `chore/governance-ruleset-20261205` | Ruleset JSON + audit, qualification TSV, review-closure gate, activation/rollback | CI `test`; governance gate positive/negative runs; ruleset read-back |
-| TBD | `chore/ci-lockfile-20261205` | Reviewed lockfile and `npm ci` | CI on Node 24; build + runtime checks |
-| TBD | `release/dev-to-main-20261205` | `dev` → `main` release | Full gate, E2E evidence or explicit BLOCKED items |
+| #17 | `docs/official-docs-audit-20261205` | Official documentation register, capability inventory, baseline/final matrices, gap analysis, E2E and release evidence | CI `test`; Devin/Sourcery review; audit TSVs recomputable |
+| #21 | `chore/governance-ruleset-20261205` | Ruleset JSON + audit, qualification TSV, review-closure gate, activation/rollback | CI `test`; governance gate positive/negative runs; ruleset read-back |
+| #22 | `chore/ci-lockfile-20261205` | Reviewed lockfile and `npm ci` | CI on Node 24; build + runtime checks |
+| release PR | `release/dev-to-main-20261205` | `dev` → `main` release | Full gate, E2E evidence or explicit BLOCKED items |
 
 ## 3. Quality gate applied per PR
 
