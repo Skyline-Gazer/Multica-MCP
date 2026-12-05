@@ -201,6 +201,16 @@ test("wrapped duplicates, activity, progress and bare MCP lists",async()=>{
  assert.deepEqual((await bare.json()).data,[{},{url:"https://mcp.example/x"}]);
 });
 
+test("empty metadata and sparse duplicates stay valid",async()=>{
+ const empty=await handleRest(req("/api/v1/issues/"+I+"/metadata"),env,async u=>Response.json(u.pathname==="/api/issues/"+I?issue:{metadata:{}}));
+ assert.equal(empty.status,200);assert.deepEqual((await empty.json()).data,{});
+ const sparse={duplicate_of:{id:I,project_id:P},duplicates:[{id:I,project_id:P},{project_id:P,note:"no id"}]};
+ const dup=await handleRest(req("/api/v1/issues/"+I+"/duplicates?fields=id"),env,async u=>Response.json(u.pathname==="/api/issues/"+I?issue:sparse));
+ assert.equal(dup.status,200);assert.deepEqual((await dup.json()).data.duplicates,[{id:I},{}]);
+ const prog=await handleRest(req("/api/v1/projects/"+P+"/progress?fields=id"),env,async()=>Response.json({data:[{id:P,completed:1}]}));
+ assert.deepEqual((await prog.json()).data,[{id:P}]);
+});
+
 test("catalogs are unpaginated and duplicate reads stay project-scoped",async()=>{
  const catalog=await (await handleRest(req("/api/v1/agents"),env,async()=>Response.json({items:[{id:I,name:"Fixture"}]}))).json();
  assert.deepEqual(catalog.data.items,[{id:I,name:"Fixture"}]);assert.match(catalog.data.pagination,/ignores/);

@@ -134,19 +134,22 @@ function compact(data,route,fields,explicit=false) {
   // Metadata is an arbitrary scalar map; duplicate/activity/brief envelopes keep their metadata.
   if(route.operation==="get_issue_metadata"){
     const map=data?.metadata??data;
-    return explicit?selectRecord(map,fields):scalarRecord(map);
+    if(explicit)return selectRecord(map,fields);
+    try{return scalarRecord(map);}catch{return {};}
   }
   if(route.operation==="get_issue_duplicates"){
     const envelope=data?.data&&!Array.isArray(data.data)?data.data:data;
     const list=Array.isArray(envelope?.duplicates)?envelope.duplicates:Array.isArray(envelope?.items)?envelope.items:Array.isArray(envelope?.data)?envelope.data:[];
-    const project=record=>explicit?selectRecord(record,fields):(()=>{try{return selectRecord(record,fields);}catch{return scalarRecord(record);}})();
+    const project=record=>{try{return selectRecord(record,fields);}catch{return explicit?{}:(()=>{try{return scalarRecord(record);}catch{return {};}})();}};
     return {duplicate_of:envelope?.duplicate_of?project(envelope.duplicate_of):null,duplicates:list.map(project)};
   }
   if(route.operation==="get_project_progress"){
     const value=data?.progress??data;
     if(Array.isArray(value))return value.map(record=>selectRecord(record,fields));
     if(Array.isArray(data?.items))return data.items.map(record=>selectRecord(record,fields));
-    return explicit?selectRecord(value,fields):scalarRecord(value);
+    if(Array.isArray(data?.data))return data.data.map(record=>selectRecord(record,fields));
+    if(explicit)return selectRecord(value,fields);
+    try{return scalarRecord(value);}catch{return {};}
   }
   if(route.operation==="get_squad_briefs"){
     const briefs=data?.briefs??data?.items??data?.data;
