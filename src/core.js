@@ -15,7 +15,12 @@ export const operations = Object.freeze({
   list_runtimes: "/api/runtimes",
   list_squads: "/api/squads",
   list_issue_statuses: "/api/issue-statuses",
+  get_issue_timeline: "/timeline",
+  get_issue_children: "/children",
+  get_issue_labels: "/labels",
   get_active_task: "/active-task",
+  get_issue_wakeups: "/wakeups",
+  get_issue_system_wakeups: "/system-wakeups",
 });
 export const isId = id => typeof id === "string" && UUID.test(id);
 // Workspace slugs are sent to the upstream resolver; project scope stays UUID-pinned.
@@ -151,6 +156,11 @@ export async function execute(name, args, env, fetcher=workerFetch) {
     if(name==="get_issue")data=issue;
     else {
       data=await get(path+operations[name]);
+      if(name==="get_issue_children") {
+        const envelope=Array.isArray(data)?data:data?.issues??data?.children??data?.items??data?.data;
+        const children=Array.isArray(envelope)?envelope:envelope?.issues??envelope?.children??envelope?.items;
+        if(!Array.isArray(children)||children.some(child=>!checkProject(projectOf(child))))fail("Unexpected issue project or response shape; refusing data");
+      }
       // Best-effort race detection, not an atomic upstream authorization boundary.
       await checkIssue();
     }
