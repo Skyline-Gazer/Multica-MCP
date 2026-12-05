@@ -79,6 +79,11 @@ test("agent MCP servers are projected and project collections stay scoped",async
  await assert.rejects(execute("get_project_members",{project_id:P},env,async()=>json(foreign)),/Unexpected project record/);
 });
 
+test("wrapped project rows and malformed MCP servers fail closed",async()=>{
+ await assert.rejects(execute("get_project_activity",{project_id:P},env,async()=>json({data:[{id:I,project_id:W}]})),/Unexpected project record/);
+ await assert.rejects(execute("get_agent_mcp_servers",{resource_id:I},env,async()=>json([null])),/Unsupported upstream MCP server shape/);
+});
+
 test("credential-bearing arguments and machine tokens are redacted",()=>{
  const out=redact({custom_args:["--api-key","secret"],env:{TOKEN:"x"},note:"mul_abcdefghijklmnop sk-abcdefghijklmnop"},[]);
  assert.equal(out.custom_args,undefined);assert.equal(out.env,undefined);

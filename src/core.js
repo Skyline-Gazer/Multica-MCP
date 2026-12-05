@@ -171,7 +171,7 @@ export async function execute(name, args, env, fetcher=workerFetch) {
     data=await get(operations[name].replace("{id}",id));
     if(name==="get_agent_mcp_servers") {
       const servers=Array.isArray(data)?data:Array.isArray(data?.servers)?data.servers:Array.isArray(data?.items)?data.items:Array.isArray(data?.data)?data.data:data&&typeof data==="object"?[data]:null;
-      if(!Array.isArray(servers))fail("Unsupported upstream MCP server shape");
+      if(!Array.isArray(servers)||servers.some(server=>!server||typeof server!=="object"||Array.isArray(server)))fail("Unsupported upstream MCP server shape");
       const projected=servers.map(safeMcpServer);
       if(Array.isArray(data))data=projected;
       else if(Array.isArray(data.servers))data={...data,servers:projected};
@@ -189,8 +189,12 @@ export async function execute(name, args, env, fetcher=workerFetch) {
       data=record;
     }
     if(name!=="get_project") {
-      const records=Array.isArray(data)?data:data?.items??data?.entries??data?.members??data?.resources??(data&&typeof data==="object"?[data]:null);
-      if(Array.isArray(records)&&records.some(record=>record&&typeof record==="object"&&projectOf(record)&&!checkProject(projectOf(record))))
+      const records=[];
+      for(const candidate of [data,data?.items,data?.entries,data?.activity,data?.data,data?.members,data?.resources,data?.progress]) {
+        if(Array.isArray(candidate))records.push(...candidate);
+        else if(candidate&&typeof candidate==="object")records.push(candidate);
+      }
+      if(records.some(record=>record&&typeof record==="object"&&projectOf(record)&&!checkProject(projectOf(record))))
         fail("Unexpected project record or response shape; refusing data");
     }
   } else if(["list_agents","list_skills","list_workflows","list_runtimes","list_squads","list_issue_statuses"].includes(name)) {
