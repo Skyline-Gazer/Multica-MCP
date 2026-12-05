@@ -21,7 +21,29 @@ export const operations = Object.freeze({
   get_squad: "/api/squads/{id}",
   get_squad_members: "/api/squads/{id}/members",
   get_squad_briefs: "/api/squads/{id}/briefs",
+  get_project: "",
+  get_project_progress: "/progress",
+  get_project_activity: "/activity",
+  get_project_members: "/members",
+  get_project_resources: "/resources",
+  get_issue_metadata: "/metadata",
+  get_issue_environments: "/environments",
+  get_issue_pull_requests: "/pull-requests",
+  get_issue_duplicates: "/duplicates",
+  get_issue_pinned_comments: "/pinned-comments",
+  get_issue_subscribers: "/subscribers",
+  list_agents: "/api/agents",
+  list_skills: "/api/skills",
+  list_workflows: "/api/issue-workflows",
+  list_runtimes: "/api/runtimes",
+  list_squads: "/api/squads",
+  list_issue_statuses: "/api/issue-statuses",
+  get_issue_timeline: "/timeline",
+  get_issue_children: "/children",
+  get_issue_labels: "/labels",
   get_active_task: "/active-task",
+  get_issue_wakeups: "/wakeups",
+  get_issue_system_wakeups: "/system-wakeups",
 });
 export const isId = id => typeof id === "string" && UUID.test(id);
 // Workspace slugs are sent to the upstream resolver; project scope stays UUID-pinned.
@@ -133,6 +155,22 @@ export async function execute(name, args, env, fetcher=workerFetch) {
     const id=args.resource_id;
     if(!isId(id))fail("Expected full resource UUID");
     data=await get(operations[name].replace("{id}",id));
+  } else if(name.startsWith("get_project")) {
+    const id=args.project_id;
+    if(!isId(id)||!checkProject(id))fail("Project outside configured scope");
+    data=await get("/api/projects/"+project+operations[name]);
+    if(name==="get_project") {
+      const record=data?.project??data;
+      if(!checkProject(record?.id))fail("Project outside configured scope");
+      data=record;
+    }
+  } else if(["list_agents","list_skills","list_workflows","list_runtimes","list_squads","list_issue_statuses"].includes(name)) {
+    const limit=args.limit??30,offset=args.offset??0;
+    if(!Number.isInteger(limit)||limit<1||limit>50||!Number.isInteger(offset)||offset<0||offset>100000)fail("Invalid pagination");
+    const key={list_agents:"agents",list_skills:"skills",list_workflows:"workflows",list_runtimes:"runtimes",list_squads:"squads",list_issue_statuses:"statuses"}[name];
+    const raw=await get(operations[name],{limit,offset});
+    const items=rows(raw,key);
+    data={items,limit,offset,returned:items.length,pagination:"upstream completeness unverified",scope:"configured workspace; not project-specific"};
   } else if(name==="list_projects") {
     data=rows(await get("/api/projects"),"projects").filter(p=>checkProject(p?.id));
   } else if(name==="list_issues") {
@@ -154,6 +192,11 @@ export async function execute(name, args, env, fetcher=workerFetch) {
     if(name==="get_issue")data=issue;
     else {
       data=await get(path+operations[name]);
+      if(name==="get_issue_children") {
+        const envelope=Array.isArray(data)?data:data?.issues??data?.children??data?.items??data?.data;
+        const children=Array.isArray(envelope)?envelope:envelope?.issues??envelope?.children??envelope?.items;
+        if(!Array.isArray(children)||children.some(child=>!checkProject(projectOf(child))))fail("Unexpected issue project or response shape; refusing data");
+      }
       // Best-effort race detection, not an atomic upstream authorization boundary.
       await checkIssue();
     }
