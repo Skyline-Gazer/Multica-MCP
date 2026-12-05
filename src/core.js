@@ -166,7 +166,7 @@ export async function execute(name, args, env, fetcher=workerFetch) {
     if(!isId(id))fail("Expected full resource UUID");
     data=await get(operations[name].replace("{id}",id));
     if(name==="get_agent_mcp_servers") {
-      const servers=Array.isArray(data)?data:data?.servers??data?.items??data?.data;
+      const servers=Array.isArray(data)?data:Array.isArray(data?.servers)?data.servers:Array.isArray(data?.items)?data.items:Array.isArray(data?.data)?data.data:data&&typeof data==="object"?[data]:null;
       if(!Array.isArray(servers))fail("Unsupported upstream MCP server shape");
       data=servers.map(safeMcpServer);
     }

@@ -60,7 +60,7 @@ Additional operational findings:
 - The `test` workflow runs on both `push` and `pull_request`, producing two check runs with the same context for the same SHA. Qualification found no false pass: a failing or missing run leaves the PR blocked. The duplicate is retained because the workflow must also validate `dev` pushes.
 - `strict_required_status_checks_policy=true` makes every PR `BEHIND` after the base advances; this is intended and was exercised repeatedly during the merge train.
 - `require_extra_approval_for_unattributed_changes=true` did not block any of the nine merged PRs, all of which were authored by the repository owner.
-- `do_not_enforce_on_create=false` did not prevent creating `dev` from `main` via the refs API, because the required-check rule applies to protected-branch updates, not initial ref creation.
+- `do_not_enforce_on_create=false` was set, yet creating `dev` from `main` via the refs API succeeded. The exact interaction between creation and required-status enforcement is therefore treated as observed behavior, not as a guarantee; the ruleset does not rely on it for protection.
 
 ## 4. Native vs CI coverage
 
