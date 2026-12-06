@@ -42,6 +42,10 @@ for (const row of rows) {
   if (row.ci_evidence === "MOCK_COVERED" && (!row.test_ref || !existsSync(row.test_ref))) {
     errors.push(`${row.matrix_id}: MOCK_COVERED requires an existing test_ref`);
   }
+  const placeholders = row.route.match(/\{[^}]*\}/g) ?? [];
+  if (placeholders.some(value => !/^\{[a-z_]+\}$/.test(value)) || /[{}]/.test(row.route.replace(/\{[a-z_]+\}/g, ""))) {
+    errors.push(`${row.matrix_id}: invalid route placeholder`);
+  }
   if (!row.route.startsWith("/api/v1/")) errors.push(`${row.matrix_id}: route must start with /api/v1`);
   if (row.route.includes("?") && row.tool !== "diagnostics") errors.push(`${row.matrix_id}: only diagnostics may carry a query`);
   const matrixRoute = routeKey(row.route);

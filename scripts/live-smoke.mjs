@@ -143,6 +143,8 @@ function validateTsv(text, requireRows) {
   if (!header.includes("identifier") || !header.includes("status")) throw new SmokeFailure("TSV issue projection missing requested columns");
   if (requireRows && lines.length < 2) throw new SmokeFailure("TSV issue projection has no data rows");
   if (lines.slice(1).some(line => line.split("\t").length !== header.length)) throw new SmokeFailure("TSV issue projection has inconsistent columns");
+  const identifier = header.indexOf("identifier");
+  if (lines.slice(1).some(line => !line.split("\t")[identifier])) throw new SmokeFailure("TSV issue projection has a blank identifier");
 }
 
 async function run() {
