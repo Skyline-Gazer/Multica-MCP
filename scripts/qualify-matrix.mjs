@@ -62,6 +62,7 @@ function fixtureFor(tool) {
   if (tool === "list_issues") return fixtures.issue_id ? { issue_id: fixtures.issue_id, project_id: fixtures.project_id } : null;
   if (tool.startsWith("list_")) return {};
   if (tool === "get_issue_duplicates") return fixtures.issue_id && fixtures.duplicate_issue_id ? { issue_id: fixtures.issue_id, duplicate_issue_id: fixtures.duplicate_issue_id } : null;
+  if (tool === "get_issue_children") return fixtures.issue_id && fixtures.child_issue_id ? { issue_id: fixtures.issue_id, child_issue_id: fixtures.child_issue_id } : null;
   if (tool === "fetch_resource" || tool.startsWith("get_issue") || tool === "get_active_task") {
     return fixtures.issue_id ? { issue_id: fixtures.issue_id } : null;
   }
@@ -145,11 +146,15 @@ class Client {
     await this.rpc("notifications/initialized", {}, true);
     return result;
   }
-  async callTool(name, args) {
+  async callToolText(name, args) {
     const result = await this.rpc("tools/call", { name, arguments: args });
     if (result?.isError) throw new Error(`tool ${name} isError`);
     const text = result?.content?.find(item => item.type === "text")?.text;
     if (typeof text !== "string") throw new Error(`tool ${name} returned no text`);
+    return text;
+  }
+  async callTool(name, args) {
+    const text = await this.callToolText(name, args);
     try { return JSON.parse(text); } catch { throw new Error(`tool ${name} returned invalid JSON`); }
   }
 }
@@ -218,6 +223,10 @@ function assertResult(tool, body, fixture) {
   if (body?.data === undefined || body.data === null || typeof body.data !== "object") throw new Error("response has no data object or array");
   const directResource = new Set(["get_agent", "get_skill", "get_workflow", "get_squad"]);
   if (directResource.has(tool) && (!fixture.resource_id || body.data.id?.toLowerCase() !== fixture.resource_id.toLowerCase())) throw new Error("resource id mismatch or missing");
+  if (tool === "get_issue_children") {
+    const records = arrayFrom(body) ?? (Array.isArray(body?.data?.children) ? body.data.children : []);
+    if (!fixture.child_issue_id || !records.some(record => (record?.id ?? record)?.toString().toLowerCase() === fixture.child_issue_id.toLowerCase())) throw new Error("child relationship does not match fixture");
+  }
   if (tool === "get_issue_duplicates") {
     const related = [body.data.duplicate_of, ...(Array.isArray(body.data.duplicates) ? body.data.duplicates : [])]
       .map(value => typeof value === "string" ? value : value?.id ?? value?.issue_id ?? value?.issueId)
@@ -235,7 +244,8 @@ async function executeRest(row, fixture) {
     if (typeof url !== "string") throw new Error("reference delivery returned no URL");
     return client.rest(url);
   }
-  return client.rest(restPath(row, fixture));
+  const path = restPath(row, fixture);
+  return client.rest(path + (path.includes("?") ? "&" : "?") + "view=compact&format=json");
 }
 
 async function executeMcp(client, row, fixture) {
@@ -246,6 +256,13 @@ async function executeMcp(client, row, fixture) {
     return client.callTool("fetch_resource", { url });
   }
   return client.callTool(row.tool, mcpArgs(row.tool, fixture));
+}
+
+const volatile = new Set(["source","observed_at","view","returned_rows","expires_at","url","next_cursor"]);
+function stable(value) {
+  if (Array.isArray(value)) return value.map(stable).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).filter(key => !volatile.has(key)).sort().map(key => [key, stable(value[key])]));
+  return value;
 }
 
 async function main() {
@@ -268,6 +285,7 @@ async function main() {
     const fixture = fixtureFor(row.tool);
     const transports = row.transports.split(",").map(value => value.trim()).filter(Boolean);
     const rowResult = { matrix_id: row.matrix_id, tool: row.tool, transports, status: "PASS", checks: [] };
+    const bodies = {};
     for (const transport of transports) {
       if (process.env.QUALIFICATION_DEBUG) console.error(`  ${transport}`);
       if (!fixture) {
@@ -287,13 +305,36 @@ async function main() {
           continue;
         }
         assertResult(row.tool, body, fixture);
+        bodies[transport] = body;
         rowResult.checks.push({ transport, status: "PASS" });
       } catch (error) {
         rowResult.checks.push({ transport, status: "FAIL", reason: error.message });
         rowResult.status = "FAIL";
       }
     }
+    if (process.env.QUALIFICATION_SEMANTIC !== "0" && rowResult.status === "PASS" && bodies.REST && bodies.MCP && row.tool !== "diagnostics" && JSON.stringify(stable(bodies.REST.data)) !== JSON.stringify(stable(bodies.MCP.data))) {
+      rowResult.checks.push({ transport: "REST/MCP", status: "FAIL", reason: "normalized data differs" });
+      rowResult.status = "FAIL";
+    }
     results.push(rowResult);
+  }
+  const listRow = results.find(row => row.matrix_id === "E2E-02");
+  if (listRow?.status === "PASS") {
+    try {
+      const rest = await new Client().rest("/api/v1/issues?view=compact&format=json&limit=5");
+      const tsvText = await mcp.callToolText("list_issues", { view: "compact", format: "tsv", fields: "identifier,status", limit: 5 });
+      const lines = tsvText.replace(/(?:\r?\n)+$/, "").split(/\r?\n/).filter(line => line && !line.startsWith("#"));
+      const identifiers = new Set(lines.slice(1).map(line => line.split("\t")[0]));
+      const restIdentifiers = new Set((arrayFrom(rest) ?? []).map(issue => issue?.identifier).filter(Boolean));
+      if (identifiers.size !== restIdentifiers.size || [...identifiers].some(id => !restIdentifiers.has(id))) throw new Error("TSV identifiers differ from REST");
+      const page0 = arrayFrom(await new Client().rest("/api/v1/issues?view=compact&format=json&limit=1&offset=0")) ?? [];
+      const page1 = arrayFrom(await new Client().rest("/api/v1/issues?view=compact&format=json&limit=1&offset=1")) ?? [];
+      if (page0.length > 1) throw new Error("pagination limit ignored");
+      if (page0.length && page1.length && page0[0].id === page1[0].id) throw new Error("pagination offset ignored");
+    } catch (error) {
+      listRow.status = "FAIL";
+      listRow.checks.push({ transport: "TSV/PAGINATION", status: "FAIL", reason: error.message });
+    }
   }
   const summary = {
     generated_at: new Date().toISOString(),

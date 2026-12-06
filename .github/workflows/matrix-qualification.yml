@@ -39,6 +39,44 @@ jobs:
             https://multica-mcp-qualification.*.workers.dev*) ;;
             *) echo "::error::MATRIX_BLOCKED GATEWAY_URL must be the isolated qualification Worker"; exit 1 ;;
           esac
+  controlled:
+    needs: guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:controlled
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: controlled-negative
+          path: controlled-negative.json
+          if-no-files-found: warn
+  expired:
+    needs: preflight
+    runs-on: ubuntu-latest
+    environment: live-qualification
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci --no-audit --no-fund
+      - env:
+          QUALIFICATION_BASE_URL: ${{ secrets.GATEWAY_URL }}
+          QUALIFICATION_TOKEN: ${{ secrets.MCP_ACCESS_TOKEN }}
+          QUALIFICATION_FIXTURES: ${{ inputs.fixtures_json }}
+          QUALIFICATION_EXPIRED_OUTPUT: expired-reference.json
+        run: npm run test:expired
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: expired-reference
+          path: expired-reference.json
+          if-no-files-found: warn
   qualify:
     needs: preflight
     runs-on: ubuntu-latest
