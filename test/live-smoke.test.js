@@ -32,7 +32,7 @@ function startGateway(mode) {
       req.on("end", () => {
         const message = JSON.parse(body);
         if (message.id === undefined) {
-          res.writeHead(202);
+          res.writeHead(mode === "notify200" ? 200 : 202);
           return res.end();
         }
         const reply = (result, error) => {
@@ -55,7 +55,13 @@ function startGateway(mode) {
           const text = (() => {
             if (name === "list_projects") return JSON.stringify({ data: [{ id: P }] });
             if (name === "list_issues") {
-              if (args?.format === "tsv") return mode === "badTsv" ? "metadata\tvalue\n" : "identifier\tstatus\n";
+              if (args?.format === "tsv") {
+                if (mode === "badTsv") return "metadata\tvalue\n";
+                if (mode === "tsvEmpty") return "identifier\tstatus\n";
+                if (mode === "tsvBlank") return "identifier\tstatus\n\topen\n";
+                if (mode === "tsvMissingId") return "identifier\tstatus\n\\M\topen\n";
+                return "identifier\tstatus\nABC-1\topen\n";
+              }
               const item = mode === "mismatch" ? { id: "44444444-4444-4444-8444-444444444444" } : { id: I, identifier: "ABC-1" };
               return JSON.stringify({ data: { items: mode === "empty" ? [] : [item] } });
             }
@@ -122,7 +128,7 @@ test("live smoke fails on tool-level errors, invalid JSON and redirects", async 
 });
 
 test("live smoke fails on inconsistent lists, malformed records, broken TSV and non-JSON reference", async () => {
-  for (const [mode, pattern] of [["mismatch", /lists differ/], ["malformed", /without ids/], ["badTsv", /missing requested columns/], ["refText", /invalid JSON/]]) {
+  for (const [mode, pattern] of [["mismatch", /lists differ/], ["malformed", /without ids/], ["badTsv", /missing requested columns/], ["tsvEmpty", /no data rows/], ["tsvBlank", /missing identifier/], ["tsvMissingId", /missing identifier/], ["refText", /invalid JSON/], ["notify200", /expected HTTP 202/]]) {
     await withGateway(mode, async url => {
       const result = await runScript({ ...baseEnv, GATEWAY_URL: url });
       assert.equal(result.code, 1, result.stderr);
