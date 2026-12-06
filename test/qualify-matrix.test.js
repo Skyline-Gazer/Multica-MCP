@@ -74,7 +74,7 @@ function startMock() {
           if (name === "list_projects") data = { data: [{ id: P }] };
           else if (name === "list_issues") data = { data: { items: [{ id: I }] } };
           else if (name.startsWith("list_")) data = { data: [] };
-          else if (name === "get_issue") data = { data: { id: I } };
+          else if (name === "get_issue") data = args?.issue_id === I ? { data: { id: I } } : { data: { id: "00000000-0000-4000-8000-000000000000" } };
           else if (name.startsWith("get_project")) data = { data: { id: P } };
           else if (name === "get_issue_comments" && args?.delivery === "reference") data = { resource: { url: "/api/v1/resources/abc.json" } };
           else if (name === "fetch_resource") data = { data: [] };
@@ -92,7 +92,10 @@ function startMock() {
       if (req.url === `/api/v1/issues/${I}`) return send({ data: { id: I } });
       if (req.url.startsWith("/api/v1/issues")) return send({ data: { items: [{ id: I }] } });
       if (["/api/v1/agents", "/api/v1/skills", "/api/v1/workflows", "/api/v1/runtimes", "/api/v1/squads", "/api/v1/issue-statuses"].some(path => req.url === path)) return send({ data: [] });
-      if (req.url.startsWith("/api/v1/agents") || req.url.startsWith("/api/v1/skills") || req.url.startsWith("/api/v1/issue-workflows") || req.url.startsWith("/api/v1/squads")) return send({ data: { id: req.url.split("/")[3] } });
+      if (req.url.startsWith("/api/v1/agents")) return send({ data: { id: fixtures.agent_id } });
+      if (req.url.startsWith("/api/v1/skills")) return send({ data: { id: fixtures.skill_id } });
+      if (req.url.startsWith("/api/v1/issue-workflows")) return send({ data: { id: fixtures.workflow_id } });
+      if (req.url.startsWith("/api/v1/squads")) return send({ data: { id: fixtures.squad_id } });
       return send({ data: { id: I } });
     });
   });
@@ -117,6 +120,7 @@ test("matrix runner executes all rows against a mock gateway", async () => {
     const summary = JSON.parse(read(output, "utf8"));
     assert.equal(summary.rows, 43);
     assert.equal(summary.pass, 43, JSON.stringify(summary.results.filter(row => row.status !== "PASS")));
+    assert.ok(summary.results.every(row => row.checks.length > 0 && row.checks.every(check => check.status === "PASS")));
   } finally {
     await new Promise(resolve => server.close(resolve));
   }

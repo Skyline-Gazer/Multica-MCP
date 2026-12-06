@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: matrix-qualification
+  group: matrix-qualification-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   guard:
@@ -18,9 +18,9 @@ jobs:
     steps:
       - name: Trusted ref only
         run: |
-          case "$GITHUB_REF_NAME" in
-            main|dev) ;;
-            *) echo "::error::MATRIX_BLOCKED only main or dev may run"; exit 1 ;;
+          case "$GITHUB_REF" in
+            refs/heads/main|refs/heads/dev) ;;
+            *) echo "::error::MATRIX_BLOCKED only main or dev branches may run"; exit 1 ;;
           esac
   preflight:
     needs: guard

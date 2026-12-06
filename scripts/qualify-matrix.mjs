@@ -22,6 +22,10 @@ try {
   console.error("QUALIFICATION_BLOCKED invalid QUALIFICATION_BASE_URL");
   process.exit(EXIT.CONFIG);
 }
+if (baseUrl.hostname === "multica-mcp.r7a.workers.dev" || (baseUrl.hostname !== "localhost" && baseUrl.hostname !== "127.0.0.1" && !baseUrl.hostname.includes("qualification"))) {
+  console.error("QUALIFICATION_BLOCKED gateway is not an isolated qualification hostname");
+  process.exit(EXIT.CONFIG);
+}
 if (baseUrl.protocol !== "https:" && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(baseUrl.href)) {
   console.error("QUALIFICATION_BLOCKED gateway must be HTTPS (HTTP only for localhost)");
   process.exit(EXIT.CONFIG);
@@ -62,9 +66,15 @@ function fixtureFor(tool) {
   return {};
 }
 
+function idFor(tool, fixture) {
+  if (tool.startsWith("get_project")) return fixture.project_id;
+  if (tool.startsWith("get_agent") || tool.startsWith("get_skill") || tool === "get_workflow" || tool.startsWith("get_squad")) return fixture.resource_id;
+  return fixture.issue_id;
+}
+
 function restPath(row, fixture) {
   let path = row.route;
-  path = path.replace("{id}", fixture.issue_id ?? fixture.project_id ?? fixture.resource_id ?? "");
+  path = path.replace("{id}", idFor(row.tool, fixture) ?? "");
   path = path.replace("{issue_id}", fixture.issue_id ?? "");
   path = path.replace("{project_id}", fixture.project_id ?? "");
   path = path.replace("{resource_id}", fixture.resource_id ?? "");
@@ -74,7 +84,9 @@ function restPath(row, fixture) {
 class Client {
   constructor() { this.session = null; this.protocol = null; this.sequence = 0; }
   async request(path, init = {}) {
-    const response = await fetch(new URL(path, baseUrl), {
+    const target = new URL(path, baseUrl);
+    if (target.origin !== baseUrl.origin) throw new Error("refusing cross-origin resource URL");
+    const response = await fetch(target, {
       ...init,
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
@@ -115,6 +127,7 @@ class Client {
       try { message = JSON.parse(text); } catch { throw new Error(`MCP ${method} invalid JSON`); }
     }
     if (!message) throw new Error(`MCP ${method} no response`);
+    if (message.jsonrpc !== "2.0" || message.id !== id) throw new Error(`MCP ${method} response id mismatch`);
     if (message.error) throw new Error(`MCP ${method} error ${message.error.code ?? ""}`);
     return message.result;
   }
@@ -158,6 +171,7 @@ function assertResult(tool, body, fixture) {
     if (!records) throw new Error("list response has no records");
     if (tool === "list_projects" && fixture.project_id && !records.some(record => record?.id?.toLowerCase() === fixture.project_id.toLowerCase())) throw new Error("project list does not contain fixture");
     if (tool === "list_issues" && fixture.issue_id && records.length && !records.some(record => record?.id?.toLowerCase() === fixture.issue_id.toLowerCase())) throw new Error("issue list does not contain fixture");
+    if (fixture.project_id && records.some(record => record?.project_id && record.project_id.toLowerCase() !== fixture.project_id.toLowerCase())) throw new Error("list contains a foreign project record");
     return;
   }
   if (tool === "get_issue") {
@@ -170,6 +184,7 @@ function assertResult(tool, body, fixture) {
   }
   if (tool === "diagnostics") return;
   if (!body?.data || typeof body.data !== "object") throw new Error("response has no data object");
+  if (fixture.resource_id && body.data.id && body.data.id.toLowerCase() !== fixture.resource_id.toLowerCase()) throw new Error("resource id mismatch");
 }
 
 async function executeRest(row, fixture) {
@@ -227,7 +242,8 @@ async function main() {
           if (!mcpReady) { await mcp.initialize(); mcpReady = true; }
           body = await executeMcp(mcp, row, fixture);
         } else {
-          rowResult.checks.push({ transport, status: "NOT_APPLICABLE" });
+          rowResult.checks.push({ transport, status: "FAIL", reason: `unknown transport ${transport}` });
+          rowResult.status = "FAIL";
           continue;
         }
         assertResult(row.tool, body, fixture);

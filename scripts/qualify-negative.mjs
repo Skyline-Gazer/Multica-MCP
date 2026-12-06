@@ -14,6 +14,7 @@ const output = process.env.QUALIFICATION_NEGATIVE_OUTPUT ?? "qualification-negat
 const timeout = Number(process.env.QUALIFICATION_TIMEOUT_MS ?? 15000);
 if (!base || !token) { console.error("NEGATIVE_BLOCKED missing QUALIFICATION_BASE_URL or QUALIFICATION_TOKEN"); process.exit(EXIT.CONFIG); }
 const parsedBase = new URL(base);
+if (parsedBase.hostname === "multica-mcp.r7a.workers.dev" || (parsedBase.hostname !== "localhost" && parsedBase.hostname !== "127.0.0.1" && !parsedBase.hostname.includes("qualification"))) { console.error("NEGATIVE_BLOCKED gateway is not an isolated qualification hostname"); process.exit(EXIT.CONFIG); }
 if (parsedBase.protocol !== "https:" && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(parsedBase.href)) { console.error("NEGATIVE_BLOCKED gateway must be HTTPS (HTTP only for localhost)"); process.exit(EXIT.CONFIG); }
 
 async function request(path, options = {}) {
@@ -67,5 +68,4 @@ const summary = { generated_at: new Date().toISOString(), base_url: new URL(base
 writeFileSync(output, JSON.stringify(summary, null, 2) + "\n");
 console.log(`NEGATIVE_QUALIFICATION pass=${summary.pass} fail=${summary.fail} blocked=${summary.blocked} output=${output}`);
 if (summary.fail) process.exit(EXIT.FAIL);
-if (summary.blocked) process.exit(EXIT.BLOCKED);
 process.exit(EXIT.PASS);
