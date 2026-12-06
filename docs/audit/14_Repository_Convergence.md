@@ -1,6 +1,6 @@
 # Repository Convergence
 
-Historical inventory: 2026-12-05. No branch or issue was deleted in that inventory. Refresh live refs, merged PRs and issues before authorized cleanup; this table is not a live snapshot.
+Inventory started 2026-12-05; statuses updated 2026-12-06 after #33/#34/#36/#38/#39 merged. This table is not a live snapshot. Refresh refs, PRs and issues immediately before authorized cleanup.
 
 ## Branch classification
 
@@ -27,7 +27,7 @@ Historical inventory: 2026-12-05. No branch or issue was deleted in that invento
 | `security/oauth-client-isolation-20261204` | SUPERSEDED | merged via PR #6 |
 | `test/mcp-transport-qualification` | SUPERSEDED | merged |
 
-Deletable candidates are `MERGED` and `SUPERSEDED` rows with no open PR and no independent commits. They are listed, not deleted in this historical table; the final convergence pass deletes them only after verifying each ref. `dev` is retained.
+Deletable candidates are `MERGED` and `SUPERSEDED` rows with no open PR and no independent commits. They are listed, not deleted in this historical table. The final convergence pass must, immediately before each deletion, re-read the ref SHA and all PRs; abort that deletion if the SHA changed or any PR references the branch, and never delete while a contributor may be pushing. `dev` is retained.
 
 ## Open PRs
 

@@ -44,4 +44,4 @@ These are historical snapshots, not current-head approvals. Merge commits: #33 `
 
 ## Merge boundary
 
-The authorized merge sequence is #33 → #34 → #36 → #38. First three are merged; #38 remains open pending actual current-head checks and review. After #38 merges, requalify dev and release via a separate dev → main PR. Runtime remains locked.
+#33 → #34 → #36 → #38 are merged; #39 merged main history into dev. The separate dev → main release PR is the remaining code step. Runtime remains locked.

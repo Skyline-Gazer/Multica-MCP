@@ -2,7 +2,7 @@
 
 Status: Phase A read-only inventory is permitted; Phases B–E are LOCKED_PENDING_OWNER_AUTHORIZATION. No live test, Auth0 change, secret change or deployment has been executed by this runbook.
 
-Prerequisite: PRs #33 and #34 are merged to dev and their files are present on this integration branch. Before runtime execution, complete PR #38 and release the integrated candidate to main with current-head CI and review.
+Prerequisite: PRs #33, #34 and #38 are merged to dev and their files are present. Before runtime execution, complete the dev → main release PR with current-head CI and review.
 
 ## Preconditions
 
