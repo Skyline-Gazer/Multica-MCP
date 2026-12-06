@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       fixtures_json:
-        description: "JSON fixture IDs (project_id, issue_id, second_*, agent_id, skill_id, workflow_id, squad_id)"
+        description: "JSON fixture IDs (project_id, issue_id, child_issue_id, duplicate_issue_id, second_*, agent_id, skill_id, workflow_id, squad_id)"
         required: true
         type: string
 permissions:
