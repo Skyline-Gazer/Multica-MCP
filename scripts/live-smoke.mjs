@@ -148,8 +148,12 @@ function validateTsv(text, expectedIdentifiers) {
   if (data.some(cells => cells.length !== 2)) throw new SmokeFailure("TSV issue projection has inconsistent columns");
   const identifier = header.indexOf("identifier");
   if (data.some(cells => { const value = cells[identifier]?.trim(); return !value || value === "\\M" || value === "\\N"; })) throw new SmokeFailure("TSV issue projection has a missing identifier");
-  if (expectedIdentifiers.size && data.length === 0) throw new SmokeFailure("TSV issue projection has no data rows");
-  if (!expectedIdentifiers.size && data.length > 0) throw new SmokeFailure("REST/MCP sample is empty but TSV returned issues");
+  if (expectedIdentifiers.size) {
+    if (data.length === 0) throw new SmokeFailure("TSV issue projection has no data rows");
+    if (data.length !== expectedIdentifiers.size) throw new SmokeFailure("TSV issue projection row count differs from REST");
+    const ids = data.map(cells => cells[identifier]);
+    if (new Set(ids).size !== ids.length || ids.some(id => !expectedIdentifiers.has(id))) throw new SmokeFailure("TSV issue projection identifiers differ from REST");
+  } else if (data.length > 0) throw new SmokeFailure("REST/MCP sample is empty but TSV returned issues");
 }
 
 async function readPair(restPath, tool, args, label) {
@@ -169,7 +173,7 @@ async function requireParity(restPath, tool, args, label) {
 }
 
 async function requireIssues() {
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     const issues = await requireParity("/api/v1/issues?view=compact&format=json&limit=5", "list_issues", { view: "compact", format: "json", limit: 5 }, "issues");
     const identifiers = new Set(issues.rest.map(issue => issue?.identifier).filter(Boolean));
     if (identifiers.size !== issues.rest.length) throw new SmokeFailure("REST issues are missing identifiers");
@@ -184,7 +188,7 @@ async function requireIssues() {
       }
       return issues;
     } catch (error) {
-      if (attempt === 1) throw error;
+      if (attempt === 2) throw error;
     }
   }
 }
