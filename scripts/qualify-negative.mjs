@@ -8,17 +8,23 @@ const token = process.env.QUALIFICATION_TOKEN;
 const fixtures = (() => {
   const value = process.env.QUALIFICATION_FIXTURES;
   if (!value) return {};
-  try { return JSON.parse(value.trim().startsWith("{") ? value : readFileSync(value, "utf8")); } catch { return {}; }
+  try {
+    const parsed = JSON.parse(value.trim().startsWith("{") ? value : readFileSync(value, "utf8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch { return {}; }
 })();
 const output = process.env.QUALIFICATION_NEGATIVE_OUTPUT ?? "qualification-negative.json";
 const timeout = Number(process.env.QUALIFICATION_TIMEOUT_MS ?? 15000);
 if (!base || !token) { console.error("NEGATIVE_BLOCKED missing QUALIFICATION_BASE_URL or QUALIFICATION_TOKEN"); process.exit(EXIT.CONFIG); }
 const parsedBase = new URL(base);
-if (parsedBase.hostname === "multica-mcp.r7a.workers.dev" || (parsedBase.hostname !== "localhost" && parsedBase.hostname !== "127.0.0.1" && !parsedBase.hostname.includes("qualification"))) { console.error("NEGATIVE_BLOCKED gateway is not an isolated qualification hostname"); process.exit(EXIT.CONFIG); }
+const local = parsedBase.hostname === "localhost" || parsedBase.hostname === "127.0.0.1";
+if (!local && !/^multica-mcp-qualification\.[a-z0-9-]+\.workers\.dev$/.test(parsedBase.hostname)) { console.error("NEGATIVE_BLOCKED gateway is not an isolated qualification hostname"); process.exit(EXIT.CONFIG); }
 if (parsedBase.protocol !== "https:" && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(parsedBase.href)) { console.error("NEGATIVE_BLOCKED gateway must be HTTPS (HTTP only for localhost)"); process.exit(EXIT.CONFIG); }
 
 async function request(path, options = {}) {
-  const response = await fetch(new URL(path, base), {
+  const target = new URL(path, base);
+  if (target.origin !== parsedBase.origin) throw new Error("refusing cross-origin resource URL");
+  const response = await fetch(target, {
     ...options,
     redirect: "manual",
     signal: AbortSignal.timeout(timeout),

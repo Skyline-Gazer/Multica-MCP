@@ -22,7 +22,7 @@ function plan(extra = {}) {
     encoding: "utf8",
     env: {
       ...process.env,
-      QUALIFICATION_BASE_URL: "https://qualification.invalid",
+      QUALIFICATION_BASE_URL: "https://multica-mcp-qualification.test.workers.dev",
       QUALIFICATION_TOKEN: "a".repeat(64),
       QUALIFICATION_FIXTURES: JSON.stringify(fixtures),
       QUALIFICATION_OUTPUT: output,
