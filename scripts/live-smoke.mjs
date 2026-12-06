@@ -144,7 +144,7 @@ function validateTsv(text, requireRows) {
   if (requireRows && lines.length < 2) throw new SmokeFailure("TSV issue projection has no data rows");
   if (lines.slice(1).some(line => line.split("\t").length !== header.length)) throw new SmokeFailure("TSV issue projection has inconsistent columns");
   const identifier = header.indexOf("identifier");
-  if (lines.slice(1).some(line => !line.split("\t")[identifier])) throw new SmokeFailure("TSV issue projection has a blank identifier");
+  if (lines.slice(1).some(line => { const value = line.split("\t")[identifier]?.trim(); return !value || value === "\\M" || value === "\\N"; })) throw new SmokeFailure("TSV issue projection has a missing identifier");
 }
 
 async function run() {
