@@ -7,6 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
+  # Do not cancel a trusted run for an invalid-ref dispatch; confirm the final retained run's SHA.
   group: live-qualification
   cancel-in-progress: false
 jobs:

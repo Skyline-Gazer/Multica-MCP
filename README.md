@@ -210,7 +210,7 @@ npm run dev
 
 ### Live qualification
 
-`npm run test:live` exercises the real gateway with `GATEWAY_URL` and `MCP_ACCESS_TOKEN` (never the upstream PAT). It performs MCP initialize, `notifications/initialized`, `tools/list`, read-only `tools/call` operations and reference redemption. Exit codes: `0` PASS, `1` FAIL, `2` BLOCKED (configuration), `3` PARTIAL (fixture required). The manual `Live Qualification` workflow uses the protected `live-qualification` environment and skips the live job when credentials are absent.
+`npm run test:live` exercises the real gateway with `GATEWAY_URL` and `MCP_ACCESS_TOKEN` (never the upstream PAT). It performs MCP initialize, `notifications/initialized`, `tools/list`, read-only `tools/call` operations and reference redemption. Exit codes: `0` PASS, `1` FAIL, `2` BLOCKED (configuration), `3` PARTIAL (fixture required). The manual `Live Smoke` workflow uses the protected `live-qualification` environment and fails closed at preflight with `LIVE_SMOKE_BLOCKED` when credentials are absent; the live job does not run.
 
 Connect to `http://localhost:8787/mcp` using a trusted header-capable client. `package-lock.json` is committed and CI installs it with `npm ci`; verify the dry-run build and run end-to-end tests with your dedicated account before production.
 

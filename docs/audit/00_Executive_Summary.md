@@ -49,7 +49,7 @@ The three documented HTTP examples are `GET /api/me`, `GET /api/issues` and the 
 | Live-verified this round | 0 | 0 |
 | Production deployed version | — | Production Worker version `51b90035...` (from the Cloudflare API; Git SHA unlinked) |
 | REST coverage of applicable reads | 14.1% | 63.4% |
-| MCP coverage of applicable reads | 12.7% | 62.0% |
+| MCP coverage of applicable reads | 12.7% | 62.0% (44/71 capability rows; diagnostics excluded) |
 
 Verdict counts sum to the 71 applicable rows: baseline `5 + 7 + 59 = 71`; dev `5 + 7 + 33 + 26 = 71`.
 

@@ -31,7 +31,7 @@ These are historical snapshots, not current-head approvals. Merge commits: #33 `
 ## What is proven
 
 - The live smoke now performs actual MCP `tools/call` operations and distinguishes PASS/FAIL/BLOCKED/PARTIAL.
-- The E2E matrix covers every operation and cannot claim PASS without live evidence.
+- The E2E matrix covers every operation and cannot claim PASS without live evidence. The validator checks structure, fields and a repository run URL; it does not prove that the run exercised the row.
 - Governance runs again after the platform block; branch-route correctly rejects a wrong-route PR and review-closure rejects pending/stale/unresolved states.
 - Audit counts have explicit units and no strict alignment is inflated.
 

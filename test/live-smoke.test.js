@@ -128,7 +128,7 @@ test("live smoke fails on tool-level errors, invalid JSON and redirects", async 
 });
 
 test("live smoke fails on inconsistent lists, malformed records, broken TSV and non-JSON reference", async () => {
-  for (const [mode, pattern] of [["mismatch", /lists differ/], ["malformed", /without ids/], ["badTsv", /missing requested columns/], ["tsvEmpty", /no data rows/], ["tsvBlank", /missing identifier/], ["tsvMissingId", /missing identifier/], ["refText", /invalid JSON/], ["notify200", /expected HTTP 202/]]) {
+  for (const [mode, pattern] of [["mismatch", /lists differ/], ["malformed", /without ids/], ["badTsv", /does not match requested columns/], ["tsvEmpty", /row count differs/], ["tsvBlank", /missing identifier/], ["tsvMissingId", /missing identifier/], ["refText", /invalid JSON/], ["notify200", /expected HTTP 202/]]) {
     await withGateway(mode, async url => {
       const result = await runScript({ ...baseEnv, GATEWAY_URL: url });
       assert.equal(result.code, 1, result.stderr);

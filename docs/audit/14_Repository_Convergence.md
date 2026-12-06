@@ -27,7 +27,7 @@ Inventory started 2026-12-05; statuses updated 2026-12-06 after #33/#34/#36/#38/
 | `security/oauth-client-isolation-20261204` | SUPERSEDED | merged via PR #6 |
 | `test/mcp-transport-qualification` | SUPERSEDED | merged |
 
-Deletable candidates are `MERGED` and `SUPERSEDED` rows with no open PR and no independent commits. They are listed, not deleted in this historical table. The final convergence pass must, immediately before each deletion, re-read the ref SHA and all PRs; abort that deletion if the SHA changed or any PR references the branch, and never delete while a contributor may be pushing. `dev` is retained.
+Deletable candidates are `MERGED` and `SUPERSEDED` rows with no open PR and no independent commits. They are listed, not deleted in this historical table. The final convergence pass must, immediately before each deletion, re-read the ref SHA and PR state; abort if the SHA changed, an open PR references the branch, or a new PR appeared. Historical merged PR references are expected for merged branches and do not block deletion. Never delete while a contributor may be pushing. `dev` is retained.
 
 ## Open PRs
 
