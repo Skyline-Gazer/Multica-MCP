@@ -33,7 +33,7 @@ The three documented HTTP examples are `GET /api/me`, `GET /api/issues` and the 
 
 ## 3. Alignment before and after
 
-| Measure | main `b48e560` | dev `4baca3b` |
+| Measure | Historical Baseline `b48e560` | Release Candidate `4baca3b` / Current Main `073d68a` |
 |---|---:|---:|
 | Applicable read capabilities | 71 | 71 |
 | Implemented (REST, including partial) | 10 | 45 |
@@ -44,19 +44,21 @@ The three documented HTTP examples are `GET /api/me`, `GET /api/issues` and the 
 | `PARTIAL` | 7 | 7 |
 | `DOCUMENTED_CAPABILITY_TRANSPORT_UNDOCUMENTED` | 0 | 33 |
 | Missing | 59 | 26 |
-| CI-covered among implemented (tool registration + smoke) | 10/10 | 45/45 |
+| CI registration/probe evidence among implemented rows | 10/10 | 45/45 (44 operation-backed rows + AUTH-03 diagnostics; 0 live) |
+| CI MCP tool-registration among applicable rows | 9/71 | 44/71 (diagnostics excluded) |
 | Live-verified this round | 0 | 0 |
+| Production deployed version | — | Production Worker version `51b90035...` (from the Cloudflare API; Git SHA unlinked) |
 | REST coverage of applicable reads | 14.1% | 63.4% |
-| MCP coverage of applicable reads | 12.7% | 62.0% |
+| MCP coverage of applicable reads | 12.7% | 62.0% (44/71 capability rows; diagnostics excluded) |
 
 Verdict counts sum to the 71 applicable rows: baseline `5 + 7 + 59 = 71`; dev `5 + 7 + 33 + 26 = 71`.
 
-Formulas are recomputable from `03_Baseline_Alignment_Matrix.tsv` and `06_Final_Alignment_Matrix.tsv`:
+Formulas and counting units are reconciled in `10_Audit_Evidence_Reconciliation.md`; they are recomputable from `03_Baseline_Alignment_Matrix.tsv` and `06_Final_Alignment_Matrix.tsv`:
 
 - inventory completeness = capabilities with a doc URL and section / all identified capabilities = 163/163.
 - applicable implementation coverage = applicable rows with `rest_support=YES` / applicable rows = 45/71.
 - strict verified alignment = `ALIGNED_VERIFIED` / applicable rows = 0/71.
-- CI coverage = applicable implemented rows with `ci_status=PASS_*` / applicable rows = 45/71.
+- CI registration/probe evidence = 45/45 implemented capability rows; 44 operation-backed capability rows map to 41 operation tools, plus one separate AUTH-03 diagnostics route. MCP registration among applicable rows is 44/71; among operation-backed implemented rows it is 44/44. Neither is behavior or live verification.
 - live coverage = applicable rows with `live_test_status=VERIFIED` / applicable rows = 0/71.
 
 `PARTIAL` is never counted as strict alignment. `UNKNOWN` and transport-undocumented rows are disclosed separately and are not excluded from the denominator.

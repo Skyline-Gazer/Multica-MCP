@@ -1,5 +1,18 @@
 # Release and Deployment
 
+## 0. 2026-12-06 remediation release candidate
+
+| Item | Value |
+|---|---|
+| Development branch | `dev` |
+| Main-history sync | PR #39, merge `87f8512` |
+| Release candidate | `dev` HEAD at release PR creation plus docs-only release record |
+| Release method | protected `dev -> main` merge commit PR |
+| Runtime | `FINAL_RUNTIME_QUALIFICATION` locked; no deployment |
+| Strict live alignment | 0/71 |
+
+The earlier 2026-12-05 candidate below is historical. The new candidate contains the live smoke, E2E matrix, governance qualification and audit reconciliation; it does not contain runtime credentials or a production deployment.
+
 ## 1. Integration candidate
 
 | Item | Value |
@@ -39,15 +52,11 @@
 
 The release PR #23 was merged to `main` at `cd6e70632bedb1e9379544b233430ca037a3b4a6`; main CI `test` succeeded (run 47523657993). **Deployment must wait until the Owner sets `OAUTH_CLIENT_ID`** to the client ID(s) of the trusted ChatGPT/Gemini OAuth applications; otherwise the mandatory client pinning would reject all OAuth tokens. This is an explicit deployment blocker, not a code failure.
 
-After that prerequisite:
-
-1. `npx wrangler deploy` from a clean `main` checkout.
-2. Run `GATEWAY_URL=… MCP_ACCESS_TOKEN=… MULTICA_PAT=… npm run test:live` from a network that can reach the Worker.
-3. Record the deployed version tag and smoke result.
+The historical deployment instructions are superseded by [the locked runtime qualification runbook](12_Final_Runtime_Qualification_Runbook.md). Remote smoke needs only `GATEWAY_URL` and `MCP_ACCESS_TOKEN` from the protected environment. Never pass an upstream PAT to the smoke client. No deployment is authorized by this historical document.
 
 ## 5. Rollback
 
 1. Revert the release merge on `main` **and redeploy**; a git revert alone does not change the running Worker.
-2. `npx wrangler rollback` can target the previous version tag recorded above.
+2. Use the explicitly recorded previous **version ID**, not a historical tag or an implicit default, under the production deployment lock in the current runbook.
 3. No database, KV, R2, D1 or Durable Object migration exists, so rollback is code-only.
 4. Secrets were not changed by this release.

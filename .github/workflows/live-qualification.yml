@@ -1,0 +1,55 @@
+name: Live Smoke (manual, not matrix qualification)
+# Manual smoke only. It does not update docs/audit/11_E2E_Qualification_Matrix.tsv.
+# The live-qualification environment must be created with required reviewers and
+# deployment branch restrictions before secrets are added.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  # Do not cancel a trusted run for an invalid-ref dispatch; confirm the final retained run's SHA.
+  group: live-qualification
+  cancel-in-progress: false
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trusted ref only
+        run: |
+          case "$GITHUB_REF_NAME" in
+            main|dev) ;;
+            *) echo "::error::LIVE_SMOKE_BLOCKED only main or dev may run with live credentials"; exit 1 ;;
+          esac
+  preflight:
+    needs: guard
+    runs-on: ubuntu-latest
+    environment: live-qualification
+    steps:
+      - id: check
+        env:
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          MCP_ACCESS_TOKEN: ${{ secrets.MCP_ACCESS_TOKEN }}
+        run: |
+          if [ -n "$GATEWAY_URL" ] && [ -n "$MCP_ACCESS_TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "LIVE_SMOKE_READY" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "LIVE_SMOKE_BLOCKED missing protected environment credentials" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::LIVE_SMOKE_BLOCKED missing protected environment credentials"
+            exit 1
+          fi
+  live:
+    needs: preflight
+    runs-on: ubuntu-latest
+    environment: live-qualification
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci --no-audit --no-fund
+      - name: Live smoke
+        env:
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          MCP_ACCESS_TOKEN: ${{ secrets.MCP_ACCESS_TOKEN }}
+        run: npm run test:live
