@@ -43,7 +43,7 @@ const cases = [
     const segments = url.split(".");
     if (segments.length < 3) return false;
     const signature = segments[segments.length - 2];
-    segments[segments.length - 2] = signature.slice(0, -1) + (signature.endsWith("A") ? "B" : "A");
+    segments[segments.length - 2] = (signature[0] === "A" ? "B" : "A") + signature.slice(1);
     const tampered = segments.join(".");
     return (await request(tampered, { headers: { Authorization: `Bearer ${token}` } })).status === 400;
   } },

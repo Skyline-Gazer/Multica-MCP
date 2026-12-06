@@ -54,7 +54,10 @@ function rows() {
 }
 
 function fixtureFor(tool) {
-  if (tool === "diagnostics" || tool === "list_projects" || tool === "list_issues" || tool.startsWith("list_")) return {};
+  if (tool === "diagnostics" || tool.startsWith("list_")) return {};
+  if (tool === "list_projects") return fixtures.project_id ? { project_id: fixtures.project_id } : null;
+  if (tool === "list_issues") return fixtures.issue_id ? { issue_id: fixtures.issue_id, project_id: fixtures.project_id } : null;
+  if (tool === "get_issue_duplicates") return fixtures.issue_id && fixtures.duplicate_issue_id ? { issue_id: fixtures.issue_id, duplicate_issue_id: fixtures.duplicate_issue_id } : null;
   if (tool === "fetch_resource" || tool.startsWith("get_issue") || tool === "get_active_task") {
     return fixtures.issue_id ? { issue_id: fixtures.issue_id } : null;
   }
@@ -182,10 +185,15 @@ function assertResult(tool, body, fixture) {
     if (!fixture.project_id || body?.data?.id?.toLowerCase() !== fixture.project_id.toLowerCase()) throw new Error("project id mismatch or missing");
     return;
   }
-  if (tool === "diagnostics") return;
+  if (tool === "diagnostics") {
+    if (body.configured !== true || body.upstream?.account?.status !== "PASS") throw new Error("diagnostics account probe did not pass");
+    if (body.upstream?.project && body.upstream.project.status !== "PASS") throw new Error("diagnostics project probe did not pass");
+    return;
+  }
   if (!body?.data || typeof body.data !== "object") throw new Error("response has no data object");
   const directResource = new Set(["get_agent", "get_skill", "get_workflow", "get_squad"]);
   if (directResource.has(tool) && (!fixture.resource_id || body.data.id?.toLowerCase() !== fixture.resource_id.toLowerCase())) throw new Error("resource id mismatch or missing");
+  if (tool === "get_issue_duplicates" && !body.data.duplicate_of && !body.data.duplicates) throw new Error("duplicate relationship missing");
 }
 
 async function executeRest(row, fixture) {

@@ -12,6 +12,7 @@ const fixtures = {
   skill_id: "55555555-5555-4555-8555-555555555555",
   workflow_id: "66666666-6666-4666-8666-666666666666",
   squad_id: "77777777-7777-4777-8777-777777777777",
+  duplicate_issue_id: "88888888-8888-4888-8888-888888888888",
 };
 
 function plan(extra = {}) {
@@ -78,6 +79,7 @@ function startMock() {
           else if (name.startsWith("get_project")) data = { data: { id: P } };
           else if (name === "get_issue_comments" && args?.delivery === "reference") data = { resource: { url: "/api/v1/resources/abc.json" } };
           else if (name === "fetch_resource") data = { data: [] };
+          else if (name === "get_issue_duplicates") data = { data: { duplicate_of: fixtures.duplicate_issue_id, duplicates: [fixtures.duplicate_issue_id] } };
           else data = { data: { id: args?.resource_id ?? I } };
           return reply({ content: [{ type: "text", text: JSON.stringify(data) }] });
         }
@@ -90,6 +92,7 @@ function startMock() {
       if (req.url.startsWith("/api/v1/issues") && req.url.includes("delivery=reference")) return send({ resource: { url: "/api/v1/resources/abc.json" } });
       if (req.url.startsWith("/api/v1/resources/")) return send({ data: [] });
       if (req.url === `/api/v1/issues/${I}`) return send({ data: { id: I } });
+      if (req.url === `/api/v1/issues/${I}/duplicates`) return send({ data: { duplicate_of: fixtures.duplicate_issue_id, duplicates: [fixtures.duplicate_issue_id] } });
       if (req.url.startsWith("/api/v1/issues")) return send({ data: { items: [{ id: I }] } });
       if (["/api/v1/agents", "/api/v1/skills", "/api/v1/workflows", "/api/v1/runtimes", "/api/v1/squads", "/api/v1/issue-statuses"].some(path => req.url === path)) return send({ data: [] });
       if (req.url.startsWith("/api/v1/agents")) return send({ data: { id: fixtures.agent_id } });
