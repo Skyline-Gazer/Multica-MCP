@@ -26,3 +26,4 @@ jobs:
           name: controlled-negative-ci
           path: controlled-negative.json
           if-no-files-found: error
+          overwrite: true

@@ -59,20 +59,24 @@ export function startMock(faults = new Set(), options = {}) {
     if (path === "/api/v1/projects") return [{ id: P, title: "Fixture" }];
     if (path === "/api/v1/issues") {
       let items = ISSUES;
-      if (transport === "MCP" && faults.has("order")) items = [...ISSUES].reverse();
+      if (faults.has("statusless")) items = ISSUES.map(({ status, ...rest }) => rest);
+      if (faults.has("full-page")) items = Array.from({ length: 50 }, (_, n) => ({ id: id(n + 1), identifier: `ABC-${n + 1}`, title: `T${n + 1}`, status: "todo" }));
+      if (transport === "MCP" && faults.has("order")) items = [...items].reverse();
       if (transport === "REST" && limit === 1) {
         if (offset === 0 && faults.has("page0-empty")) return listEnvelope([], 1, 0);
         if (offset === 1 && faults.has("page1-empty")) return listEnvelope([], 1, 1);
-        if (offset === 1 && faults.has("page1-oversized")) return { ...listEnvelope(ISSUES.slice(1, 3), 2, 1), limit: 1 };
-        if (offset === 1 && faults.has("page1-repeat")) return { ...listEnvelope(ISSUES, 1, 0), offset: 1 };
+        if (offset === 1 && faults.has("page1-oversized")) return { ...listEnvelope(items.slice(1, 3), 2, 1), limit: 1 };
+        if (offset === 1 && faults.has("page1-repeat")) return { ...listEnvelope(items, 1, 0), offset: 1 };
         if (offset === 1 && faults.has("invalid-envelope")) return { records: [] };
-        if (offset >= ISSUES.length && faults.has("tail-nonempty")) return { ...listEnvelope(ISSUES, 1, 0), offset };
+        if (offset >= items.length && faults.has("tail-nonempty")) return { ...listEnvelope(items, 1, 0), offset };
+        if (offset >= items.length && faults.has("tail-more")) return { items: [{ id: "tail-new", identifier: "TAIL-1", title: "Tail" }], limit: 1, offset, returned: 1, pagination: "upstream completeness unverified" };
+        if (offset >= items.length && faults.has("offset-ignored")) return { ...listEnvelope(items, 1, 0), offset };
       }
       if (transport === "REST" && limit === 50 && faults.has("list-unstable")) {
         const n = count("list50");
-        return listEnvelope(n % 2 ? ISSUES : [...ISSUES].reverse(), limit, offset);
+        return listEnvelope(n % 2 ? items : [...items].reverse(), limit, offset);
       }
-      if (transport === "REST" && limit === 50 && faults.has("single-issue")) return listEnvelope(ISSUES.slice(0, 1), limit, offset);
+      if (transport === "REST" && limit === 50 && faults.has("single-issue")) return listEnvelope(items.slice(0, 1), limit, offset);
       return listEnvelope(items, limit, offset);
     }
     if (path === `/api/v1/issues/${I}`) {
@@ -84,7 +88,13 @@ export function startMock(faults = new Set(), options = {}) {
       return { id: I, identifier: "ABC-1", title };
     }
     if (path === `/api/v1/issues/${I}/duplicates`) return { duplicate_of: { id: fixtures.duplicate_issue_id }, duplicates: [{ id: fixtures.duplicate_issue_id }] };
-    if (path === `/api/v1/issues/${I}/children`) return [{ id: fixtures.child_issue_id }];
+    if (path === `/api/v1/issues/${I}/children`) {
+      if (faults.has("child-vanish")) {
+        const n = count(`children-${transport}`);
+        return n === 1 ? [{ id: fixtures.child_issue_id }] : [];
+      }
+      return [{ id: fixtures.child_issue_id }];
+    }
     if (path === `/api/v1/issues/${I}/active-task`) return [];
     if (path === `/api/v1/issues/${I}/comments`) return [{ id: "c1", body: "hello" }];
     if (path.startsWith(`/api/v1/issues/${I}/`)) return [];
@@ -116,6 +126,8 @@ export function startMock(faults = new Set(), options = {}) {
       const ref = refs.get(match[1]);
       if (!ref) return [400, { error: "invalid_reference" }];
       if (Date.now() >= ref.expiresAt) return [410, { error: options.expiredCode ?? "expired_reference" }];
+      if (faults.has("empty-redemption") || (transport === "MCP" && faults.has("mcp-empty-redemption"))) return [200, { source: "multica-cloud", view: "compact", data: [] }];
+      if (faults.has("arbitrary-success") || (transport === "MCP" && faults.has("mcp-arbitrary-success"))) return [200, { ok: true }];
       return [200, { source: "multica-cloud", view: "compact", data: data(ref.path, new URLSearchParams(), transport) }];
     }
     if (query.get("delivery") === "reference") return [200, { source: "multica-cloud", delivery: "reference", resource: reference(path, options.ttlMs ?? 900000) }];
@@ -165,6 +177,8 @@ export function startMock(faults = new Set(), options = {}) {
     const { name, arguments: args } = message.params;
     if (name === "list_issues" && args.format === "tsv") {
       let text = TSV;
+      if (faults.has("statusless")) text = ["# source\tmultica-cloud", "# view\tcompact", "# returned_rows\t5", "identifier", ...ISSUES.map(row => row.identifier)].join("\n") + "\n";
+      if (faults.has("full-page")) text = ["# source\tmultica-cloud", "# view\tcompact", "# returned_rows\t5", "identifier\tstatus", ...ISSUES.slice(0, 5).map((_, index) => `ABC-${index + 1}\ttodo`)].join("\n") + "\n";
       if (faults.has("tsv-header")) text = text.replace("identifier\tstatus", "id\tstatus");
       if (faults.has("tsv-extra")) text = text.replace("ABC-1\ttodo", "ABC-1\ttodo\textra");
       if (faults.has("tsv-status")) text = text.replace("ABC-1\ttodo", "ABC-1\tdone");

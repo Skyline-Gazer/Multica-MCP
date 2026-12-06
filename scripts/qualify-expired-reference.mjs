@@ -28,12 +28,28 @@ try {
 if (!token || !fixtures?.issue_id) finish("BLOCKED", "missing token or issue fixture", EXIT.CONFIG);
 let baseUrl;
 try { baseUrl = resolveGateway(process.env.QUALIFICATION_BASE_URL); } catch (error) { finish("BLOCKED", error.message, EXIT.CONFIG); }
-if (![timeoutMs, graceMs, maxWaitMs].every(Number.isFinite) || timeoutMs <= 0) finish("BLOCKED", "invalid timing configuration", EXIT.CONFIG);
+if (![timeoutMs, graceMs, maxWaitMs].every(Number.isFinite) || timeoutMs <= 0 || graceMs < 0 || maxWaitMs < 0) finish("BLOCKED", "invalid timing configuration", EXIT.CONFIG);
 
 const client = () => new QualificationClient({ baseUrl, token, timeoutMs });
-const commentsPath = `/api/v1/issues/${fixtures.issue_id}/comments?view=compact&format=json&delivery=reference`;
+const referencePath = `/api/v1/issues/${fixtures.issue_id}?view=compact&format=json&delivery=reference`;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const errorCode = text => { try { return JSON.parse(text)?.error ?? null; } catch { return null; } };
+
+// A 200 with an empty or arbitrary success envelope is not a redemption. The
+// reference targets the fixture issue, so the redeemed data must contain it.
+function redeemedData(body, label) {
+  const data = body?.data;
+  if (data === null || data === undefined) throw new Error(`${label} redemption returned no data`);
+  if (Array.isArray(data)) {
+    if (!data.length) throw new Error(`${label} redemption returned an empty collection`);
+    if (!data.every(row => row && typeof row === "object" && !Array.isArray(row))) throw new Error(`${label} redemption returned malformed records`);
+  } else if (typeof data !== "object" || !Object.keys(data).length) {
+    throw new Error(`${label} redemption returned an empty object`);
+  }
+  const ids = (Array.isArray(data) ? data : [data]).map(row => String(row?.id ?? "").toLowerCase());
+  if (!ids.includes(fixtures.issue_id.toLowerCase())) throw new Error(`${label} redemption does not match the issue fixture`);
+  return data;
+}
 
 function reference(body, label) {
   const resource = body?.resource;
@@ -45,15 +61,21 @@ function reference(body, label) {
 
 try {
   const rest = client();
-  const restRef = reference(await rest.rest(commentsPath), "REST");
+  const restRef = reference(await rest.rest(referencePath), "REST");
   const mcp = client();
   await mcp.initialize("expired-reference");
-  const mcpRef = reference(await mcp.callTool("get_issue_comments", { issue_id: fixtures.issue_id, view: "compact", format: "json", delivery: "reference" }), "MCP");
+  const mcpRef = reference(await mcp.callTool("get_issue", { issue_id: fixtures.issue_id, view: "compact", format: "json", delivery: "reference" }), "MCP");
 
   const restBefore = await rest.restRaw(restRef.url);
-  if (restBefore.status !== 200 || restBefore.json?.data === undefined) throw new Error(`pre-expiry REST redemption HTTP ${restBefore.status}`);
+  if (restBefore.status !== 200) throw new Error(`pre-expiry REST redemption HTTP ${restBefore.status}`);
+  redeemedData(restBefore.json, "REST");
   const mcpBefore = await mcp.callToolRaw("fetch_resource", { url: mcpRef.url });
-  if (mcpBefore.isError) throw new Error("pre-expiry MCP redemption isError");
+  if (mcpBefore.isError === true) throw new Error("pre-expiry MCP redemption isError");
+  const mcpBeforeText = mcpBefore.content.find(item => item?.type === "text")?.text;
+  if (typeof mcpBeforeText !== "string") throw new Error("pre-expiry MCP redemption returned no text");
+  let mcpBody;
+  try { mcpBody = JSON.parse(mcpBeforeText); } catch { throw new Error("pre-expiry MCP redemption returned invalid JSON"); }
+  redeemedData(mcpBody, "MCP");
   evidence.pre_expiry = { rest: restBefore.status, mcp: "redeemed" };
 
   const expiresAt = Math.max(restRef.expiresAt, mcpRef.expiresAt);

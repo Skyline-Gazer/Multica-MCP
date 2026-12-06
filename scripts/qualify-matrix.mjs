@@ -3,7 +3,7 @@
 // Required: QUALIFICATION_BASE_URL, QUALIFICATION_TOKEN, QUALIFICATION_FIXTURES (JSON or path).
 // Exit: 0 all applicable rows PASS, 1 FAIL, 2 config BLOCKED, 3 fixture/credential BLOCKED.
 import { readFileSync, writeFileSync } from "node:fs";
-import { QualificationClient, resolveGateway, readMatrix, stableCompare, semanticCheck, listEnvelope, paginationCheck, tsvCheck, PAGINATION_BASELINE_LIMIT } from "./lib/qualification.mjs";
+import { QualificationClient, resolveGateway, readMatrix, stableCompare, semanticCheck, listEnvelope, paginationCheck, tsvCheck, PAGINATION_BASELINE_LIMIT, UNORDERED_COLLECTION_TOOLS } from "./lib/qualification.mjs";
 
 const EXIT = { PASS: 0, FAIL: 1, CONFIG: 2, BLOCKED: 3 };
 const base = process.env.QUALIFICATION_BASE_URL;
@@ -26,6 +26,10 @@ try {
 }
 if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
   console.error("QUALIFICATION_BLOCKED invalid QUALIFICATION_TIMEOUT_MS");
+  process.exit(EXIT.CONFIG);
+}
+if (!Number.isFinite(retryPauseMs) || retryPauseMs < 0) {
+  console.error("QUALIFICATION_BLOCKED invalid QUALIFICATION_RETRY_PAUSE_MS");
   process.exit(EXIT.CONFIG);
 }
 const newClient = () => new QualificationClient({ baseUrl, token, timeoutMs });
@@ -196,15 +200,23 @@ const isBlocked = status => typeof status === "string" && status.startsWith("BLO
 // stable REST bracket can decide PASS/FAIL; a moving fixture is retried and then
 // reported as BLOCKED_DATA_CHANGED, never silently accepted.
 async function semantic(mcp, row, fixture, firstRest, firstMcp) {
+  const unordered = UNORDERED_COLLECTION_TOOLS.includes(row.tool);
   return stableCompare({
     pause: retryPauseMs,
+    stableKey: value => value?.data,
     sample: async attempt => {
       const before = attempt === 1 ? firstRest : await executeRest(row, fixture);
       const candidate = attempt === 1 ? firstMcp : await executeMcp(mcp, row, fixture);
       const after = await executeRest(row, fixture);
-      return { before: before.data, candidate: candidate.data, after: after.data };
+      return { before, candidate, after };
     },
-    check: semanticCheck,
+    // Retried samples must satisfy the same fixture assertions as the first read.
+    // Matching empty responses cannot pass after a required child or duplicate vanished.
+    check: (before, candidate) => {
+      assertResult(row.tool, before, fixture);
+      assertResult(row.tool, candidate, fixture);
+      semanticCheck(before.data, candidate.data, { unordered });
+    },
   });
 }
 
@@ -222,19 +234,21 @@ async function tsvContract(mcp) {
   });
 }
 
-async function paginationContract() {
+async function paginationContract(fixtures) {
   const page = async (limit, offset) => listEnvelope(await newClient().rest(`${LIST}&limit=${limit}&offset=${offset}`), { limit, offset });
   const ids = items => items.map(item => item.id);
+  const expectedCount = Number.isInteger(fixtures?.issue_count) ? fixtures.issue_count : null;
   return stableCompare({
     pause: retryPauseMs,
     stableKey: ids,
     sample: async () => {
       const before = await page(PAGINATION_BASELINE_LIMIT, 0);
       const candidate = { page0: await page(1, 0), page1: await page(1, 1) };
-      if (before.length < PAGINATION_BASELINE_LIMIT) candidate.tail = await page(1, before.length);
+      // Always probe the page after the observed baseline, including offset 50.
+      candidate.tail = await page(1, before.length);
       return { before, candidate, after: await page(PAGINATION_BASELINE_LIMIT, 0) };
     },
-    check: paginationCheck,
+    check: (before, candidate) => paginationCheck(before, candidate, { expectedCount }),
   });
 }
 
@@ -279,7 +293,7 @@ async function main() {
     }
     if (row.tool === "list_issues" && bodies.REST && bodies.MCP) {
       record(rowResult, { transport: "TSV", ...(await tsvContract(mcp)) });
-      record(rowResult, { transport: "PAGINATION", ...(await paginationContract()) });
+      record(rowResult, { transport: "PAGINATION", ...(await paginationContract(fixtures)) });
     }
     results.push(rowResult);
   }

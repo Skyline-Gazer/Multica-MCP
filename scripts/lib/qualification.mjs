@@ -3,7 +3,9 @@
 // Test infrastructure only; never imported by the Worker bundle.
 
 export const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze(["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]);
-const QUALIFICATION_HOST = /^multica-mcp-qualification\.[a-z0-9-]+\.workers\.dev$/;
+// Pin the complete hostname to the authorized qualification account. A wildcard
+// account label would let an attacker-owned Worker receive the bearer token.
+export const QUALIFICATION_HOST = "multica-mcp-qualification.r7a.workers.dev";
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export class QualificationError extends Error {
@@ -22,25 +24,33 @@ export function resolveGateway(raw) {
   if (url.username || url.password) qfail("config", "gateway URL must not contain credentials");
   if (url.search || url.hash) qfail("config", "gateway URL must not contain query or fragment");
   const loopback = LOOPBACK.has(url.hostname);
-  if (url.protocol === "https:") {
-    if (!loopback && !QUALIFICATION_HOST.test(url.hostname)) qfail("config", "gateway is not an isolated qualification hostname");
-  } else if (url.protocol === "http:") {
-    if (!loopback) qfail("config", "gateway must be HTTPS (HTTP only for loopback)");
-  } else {
-    qfail("config", "gateway URL must be http(s)");
-  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") qfail("config", "gateway URL must be http(s)");
+  // Loopback fixtures may use any port; they never leave the test host.
+  if (loopback) return url;
+  if (url.protocol !== "https:") qfail("config", "gateway must be HTTPS (HTTP only for loopback)");
+  if (url.hostname !== QUALIFICATION_HOST) qfail("config", `gateway host must be ${QUALIFICATION_HOST}`);
+  if (url.port !== "") qfail("config", "gateway must use the default HTTPS port");
   return url;
 }
 
-// SSE per WHATWG: events separated by blank lines; CRLF, CR and LF line endings;
-// multiple data lines join with "\n"; one optional space after the colon.
+// SSE per WHATWG: an event is dispatched only by a blank line; CRLF, CR and LF line
+// endings; multiple data lines join with "\n"; one optional space after the colon;
+// the event type defaults to "message". A trailing single newline terminates the
+// last line but is not the blank line that dispatches an event, so truncated
+// streams never produce a message.
 export function parseSse(text) {
   const events = [];
   let data = [];
-  for (const line of text.split(/\r\n|\r|\n/)) {
+  let event = "";
+  const lines = text.split(/\r\n|\r|\n/);
+  // split() emits one empty element for a trailing newline; drop that artifact so
+  // "data: x\n" is not mistaken for a terminated event.
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  for (const line of lines) {
     if (line === "") {
-      if (data.length) events.push(data.join("\n"));
+      if (data.length) events.push({ event: event || "message", data: data.join("\n") });
       data = [];
+      event = "";
       continue;
     }
     if (line.startsWith(":")) continue;
@@ -49,8 +59,8 @@ export function parseSse(text) {
     let value = colon === -1 ? "" : line.slice(colon + 1);
     if (value.startsWith(" ")) value = value.slice(1);
     if (field === "data") data.push(value);
+    else if (field === "event") event = value;
   }
-  if (data.length) events.push(data.join("\n"));
   return events;
 }
 
@@ -109,7 +119,11 @@ export class QualificationClient {
     if (status !== 200) qfail("http", `MCP ${method} HTTP ${status}`);
     let messages;
     if (type.startsWith("text/event-stream")) {
-      messages = parseSse(text).map(data => { try { return JSON.parse(data); } catch { return undefined; } });
+      // MCP JSON-RPC responses are carried only by `message` events; `ping` and any
+      // other event types are ignored, so a response in the wrong event cannot pass.
+      messages = parseSse(text)
+        .filter(item => item.event === "message")
+        .map(item => { try { return JSON.parse(item.data); } catch { return undefined; } });
     } else if (type.startsWith("application/json")) {
       let parsed;
       try { parsed = JSON.parse(text); } catch { qfail("malformed", `MCP ${method} invalid JSON`); }
@@ -164,12 +178,26 @@ export function canonical(value) {
 }
 export const sameData = (a, b) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 
+// Explicitly unordered relationship collections (children, duplicates) carry no
+// meaningful element order. Only these operations compare as sets; ordered and
+// paginated lists keep canonical()'s order-sensitive comparison. This is a scoped
+// rule, never a global array sort and never a field-dropping normalizer.
+export const UNORDERED_COLLECTION_TOOLS = Object.freeze(["get_issue_children", "get_issue_duplicates"]);
+export function canonicalUnordered(value) {
+  if (Array.isArray(value)) return value.map(canonicalUnordered).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalUnordered(value[key])]));
+  return value;
+}
+export const sameDataSet = (a, b) => JSON.stringify(canonicalUnordered(a)) === JSON.stringify(canonicalUnordered(b));
+
 // Bracketed comparison. sample() returns { before, candidate, after } where
 // before/after are two reads of the reference transport around the candidate read.
 // - unstable bracket (before != after): data changed; retry up to `attempts`.
 // - stable bracket: check(before, candidate) decides PASS or FAIL immediately.
 // No atomic upstream snapshot exists; persistent instability is BLOCKED_DATA_CHANGED.
 export async function stableCompare({ sample, check, stableKey = value => value, attempts = 3, pause = 1000 }) {
+  if (!Number.isInteger(attempts) || attempts < 1) qfail("config", "attempts must be a positive integer");
+  if (!Number.isFinite(pause) || pause < 0) qfail("config", "pause must be a finite nonnegative number");
   let lastError;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     let observed;
@@ -194,8 +222,9 @@ export async function stableCompare({ sample, check, stableKey = value => value,
   return { status: "BLOCKED_DATA_CHANGED", attempts, reason: lastError };
 }
 
-export function semanticCheck(before, candidate) {
-  if (!sameData(before, candidate)) throw new Error("REST/MCP data differ for a stable fixture");
+export function semanticCheck(before, candidate, { unordered = false } = {}) {
+  const equal = unordered ? sameDataSet(before, candidate) : sameData(before, candidate);
+  if (!equal) throw new Error(unordered ? "REST/MCP collection members differ for a stable fixture" : "REST/MCP data differ for a stable fixture");
 }
 
 // list_issues compact envelope: { items, limit, offset, returned, pagination }.
@@ -213,8 +242,11 @@ export function listEnvelope(body, { limit, offset }) {
 export const PAGINATION_BASELINE_LIMIT = 50;
 const blockedFixture = message => Object.assign(new Error(message), { status: "BLOCKED_FIXTURE" });
 
-// Pages are fetched with limit=1 at offsets 0 and 1, plus the tail when the baseline is complete.
-export function paginationCheck(baseline, pages) {
+// Pages are fetched with limit=1 at offsets 0 and 1, plus the page immediately after
+// the observed baseline (including offset 50 for a full baseline). A short baseline
+// does not prove upstream completeness: only an independent fixture inventory turns
+// an empty tail into a verified-complete observation.
+export function paginationCheck(baseline, pages, { expectedCount = null } = {}) {
   const ids = baseline.map(item => item.id);
   if (new Set(ids).size !== ids.length) throw new Error("baseline contains duplicate issue ids");
   if (ids.length < 2) throw blockedFixture("fixture project needs at least two issues to verify pagination");
@@ -224,13 +256,20 @@ export function paginationCheck(baseline, pages) {
   if (page0[0].id !== ids[0]) throw new Error("first page record does not match baseline position 0");
   if (page1[0].id === page0[0].id) throw new Error("second page repeats the first record");
   if (page1[0].id !== ids[1]) throw new Error("second page record does not match baseline position 1");
-  let tail = "NOT_EXERCISED_BASELINE_AT_LIMIT";
-  if (ids.length < PAGINATION_BASELINE_LIMIT) {
-    if (!pages.tail) throw new Error("tail page was not fetched for a complete baseline");
-    if (pages.tail.length !== 0) throw new Error("tail page beyond the baseline is not empty");
-    tail = "VERIFIED_EMPTY";
+  if (!Array.isArray(pages.tail)) throw new Error("page after the observed baseline was not fetched");
+  if (pages.tail.length > 1) throw new Error(`page after the baseline has ${pages.tail.length} records; expected at most 1`);
+  const baselineIds = new Set(ids);
+  if (pages.tail.some(item => baselineIds.has(item.id))) throw new Error("page after the baseline repeats a baseline record");
+  let completeness;
+  if (expectedCount !== null) {
+    if (!Number.isInteger(expectedCount) || expectedCount < 2) throw new Error("invalid expected fixture issue count");
+    if (ids.length !== expectedCount) throw new Error(`baseline has ${ids.length} records; fixture inventory has ${expectedCount}`);
+    if (pages.tail.length) throw new Error("page after the baseline has records beyond the fixture inventory");
+    completeness = "VERIFIED_COMPLETE";
+  } else {
+    completeness = pages.tail.length ? "MORE_DATA" : "UNVERIFIED";
   }
-  return { baseline_count: ids.length, tail };
+  return { baseline_count: ids.length, tail: pages.tail.length ? "NONEMPTY" : "EMPTY", completeness };
 }
 
 // Independent statement of the serializer contract in src/delivery.js (scalar + tsv):
@@ -258,7 +297,10 @@ export function expectedTsvCell(value) {
   return isString && /^\s*[=+\-@]/.test(text) ? "'" + text : text;
 }
 
-// Validate TSV output for fields=identifier,status against the REST items it should mirror.
+// Validate TSV output against the REST items it mirrors. The product serializer
+// emits a requested column only when at least one row carries that field, so derive
+// the expected columns from the fields actually present. An empty collection
+// therefore legitimately produces metadata-only TSV with no header.
 export function tsvCheck(restItems, tsvText, fields = ["identifier", "status"]) {
   if (typeof tsvText !== "string" || !tsvText.endsWith("\n")) throw new Error("TSV must end with a newline");
   const lines = tsvText.slice(0, -1).split("\n");
@@ -275,19 +317,26 @@ export function tsvCheck(restItems, tsvText, fields = ["identifier", "status"]) 
     if (lines.length) throw new Error("TSV has rows for an empty REST list");
     return { rows: 0 };
   }
+  const columns = fields.filter(field => restItems.some(item => item && typeof item === "object" && Object.hasOwn(item, field)));
+  if (!columns.length) {
+    if (lines.length) throw new Error("TSV has rows but no requested column is present in REST");
+    return { rows: 0 };
+  }
   const header = lines.shift();
-  if (header !== fields.join("\t")) throw new Error("TSV header differs from requested fields");
+  if (header !== columns.join("\t")) throw new Error("TSV header differs from the columns present in REST");
   if (lines.length !== restItems.length) throw new Error("TSV row count differs from REST");
   const seen = new Set();
   lines.forEach((line, index) => {
     const cells = line.split("\t");
-    if (cells.length !== fields.length) throw new Error(`TSV row ${index + 1} has ${cells.length} cells; expected ${fields.length}`);
+    if (cells.length !== columns.length) throw new Error(`TSV row ${index + 1} has ${cells.length} cells; expected ${columns.length}`);
     const item = restItems[index];
-    const identifier = item?.identifier;
-    if (typeof identifier !== "string" || !identifier) throw new Error(`REST item ${index + 1} has no identifier`);
-    if (seen.has(identifier)) throw new Error("duplicate identifier");
-    seen.add(identifier);
-    fields.forEach((field, column) => {
+    if (columns.includes("identifier")) {
+      const identifier = item?.identifier;
+      if (typeof identifier !== "string" || !identifier) throw new Error(`REST item ${index + 1} has no identifier`);
+      if (seen.has(identifier)) throw new Error("duplicate identifier");
+      seen.add(identifier);
+    }
+    columns.forEach((field, column) => {
       const expected = expectedTsvCell(Object.hasOwn(item, field) ? item[field] : undefined);
       if (cells[column] !== expected) throw new Error(`TSV ${field} differs from REST at row ${index + 1}`);
     });
@@ -350,7 +399,7 @@ export function validateEvidence({ matrix, results, negative, controlled, expire
   if (expired && typeof expired === "object") {
     if (expired.id !== "NEG-09" || expired.status !== "PASS") problems.push(`expired: NEG-09 is ${expired.status}`);
     if (expired.pre_expiry?.rest !== 200 || expired.pre_expiry?.mcp !== "redeemed") problems.push("expired: pre-expiry redemption not verified on both transports");
-    if (expired.post_expiry?.rest !== 410 || expired.post_expiry?.rest_error !== "expired_reference" || expired.post_expiry?.mcp_error !== "expired_reference") problems.push("expired: post-expiry rejection not verified on both transports");
+    if (expired.post_expiry?.rest !== 410 || expired.post_expiry?.rest_error !== "expired_reference" || expired.post_expiry?.mcp_is_error !== true || expired.post_expiry?.mcp_error !== "expired_reference") problems.push("expired: post-expiry rejection not verified on both transports");
   }
   const expectedRest = matrix.filter(spec => spec.transports.includes("REST")).length;
   const expectedMcp = matrix.filter(spec => spec.transports.includes("MCP")).length;
