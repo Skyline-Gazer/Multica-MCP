@@ -203,10 +203,10 @@ function assertResult(tool, body, fixture) {
   if (tool === "get_project_progress") {
     const data = body?.data;
     const fields = ["completed","total","completed_count","total_count","scope_count","cancelled_count","percent","percentage","done","in_progress","estimate","estimated_completion","trend","segments","progress"];
-    const hasValue = value => value !== undefined && value !== null && value !== "";
+    const hasValue = value => value !== undefined && value !== null;
     const usable = Array.isArray(data)
       ? data.some(record => record && fields.some(field => hasValue(record[field])))
-      : data && typeof data === "object" && Object.keys(data).some(key => hasValue(data[key]));
+      : data && typeof data === "object" && fields.some(field => hasValue(data[field]));
     if (!usable) throw new Error("project progress has no usable fields");
     return;
   }
