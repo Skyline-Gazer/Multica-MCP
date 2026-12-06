@@ -195,7 +195,7 @@ export const sameDataSet = (a, b) => JSON.stringify(canonicalUnordered(a)) === J
 // - unstable bracket (before != after): data changed; retry up to `attempts`.
 // - stable bracket: check(before, candidate) decides PASS or FAIL immediately.
 // No atomic upstream snapshot exists; persistent instability is BLOCKED_DATA_CHANGED.
-export async function stableCompare({ sample, check, stableKey = value => value, attempts = 3, pause = 1000 }) {
+export async function stableCompare({ sample, check, stableKey = value => value, same = sameData, attempts = 3, pause = 1000 }) {
   if (!Number.isInteger(attempts) || attempts < 1) qfail("config", "attempts must be a positive integer");
   if (!Number.isFinite(pause) || pause < 0) qfail("config", "pause must be a finite nonnegative number");
   let lastError;
@@ -207,7 +207,7 @@ export async function stableCompare({ sample, check, stableKey = value => value,
       return { status: "FAIL", attempts: attempt, reason: error.message };
     }
     const { before, candidate, after } = observed;
-    if (!sameData(stableKey(before), stableKey(after))) {
+    if (!same(stableKey(before), stableKey(after))) {
       lastError = "reference data changed during comparison";
       if (attempt < attempts && pause > 0) await new Promise(resolve => setTimeout(resolve, pause));
       continue;
@@ -263,9 +263,18 @@ export function paginationCheck(baseline, pages, { expectedCount = null } = {}) 
   let completeness;
   if (expectedCount !== null) {
     if (!Number.isInteger(expectedCount) || expectedCount < 2) throw new Error("invalid expected fixture issue count");
-    if (ids.length !== expectedCount) throw new Error(`baseline has ${ids.length} records; fixture inventory has ${expectedCount}`);
-    if (pages.tail.length) throw new Error("page after the baseline has records beyond the fixture inventory");
-    completeness = "VERIFIED_COMPLETE";
+    if (expectedCount > PAGINATION_BASELINE_LIMIT) {
+      // The gateway caps a page at 50 records, so one baseline plus one probe
+      // cannot enumerate a larger inventory. Verify the boundary and report the
+      // bounded observation rather than claiming full enumeration.
+      if (ids.length !== PAGINATION_BASELINE_LIMIT) throw new Error(`baseline has ${ids.length} records; expected a full page of ${PAGINATION_BASELINE_LIMIT}`);
+      if (!pages.tail.length) throw new Error(`fixture inventory has ${expectedCount} records but the page after ${PAGINATION_BASELINE_LIMIT} is empty`);
+      completeness = "PARTIAL_INVENTORY";
+    } else {
+      if (ids.length !== expectedCount) throw new Error(`baseline has ${ids.length} records; fixture inventory has ${expectedCount}`);
+      if (pages.tail.length) throw new Error("page after the baseline has records beyond the fixture inventory");
+      completeness = "VERIFIED_COMPLETE";
+    }
   } else {
     completeness = pages.tail.length ? "MORE_DATA" : "UNVERIFIED";
   }

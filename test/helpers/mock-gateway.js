@@ -89,6 +89,10 @@ export function startMock(faults = new Set(), options = {}) {
     }
     if (path === `/api/v1/issues/${I}/duplicates`) return { duplicate_of: { id: fixtures.duplicate_issue_id }, duplicates: [{ id: fixtures.duplicate_issue_id }] };
     if (path === `/api/v1/issues/${I}/children`) {
+      if (faults.has("child-reorder")) {
+        const list = [{ id: fixtures.child_issue_id }, { id: fixtures.duplicate_issue_id }];
+        return count(`children-${transport}`) % 2 === 1 ? list : [...list].reverse();
+      }
       if (faults.has("child-vanish")) {
         const n = count(`children-${transport}`);
         return n === 1 ? [{ id: fixtures.child_issue_id }] : [];

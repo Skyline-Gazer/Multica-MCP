@@ -142,6 +142,22 @@ test("stableCompare rejects invalid retry timing", async () => {
   }
 });
 
+test("stableCompare uses the unordered comparator for explicit sets", async () => {
+  let n = 0;
+  const sample = async () => {
+    n += 1;
+    const a = [{ id: "a" }, { id: "b" }];
+    const b = [{ id: "b" }, { id: "a" }];
+    return { before: n % 2 ? a : b, candidate: a, after: n % 2 ? b : a };
+  };
+  const ordered = await stableCompare({ pause: 0, sample, check: semanticCheck });
+  assert.equal(ordered.status, "BLOCKED_DATA_CHANGED");
+  n = 0;
+  const unordered = await stableCompare({ pause: 0, sample, same: sameDataSet, check: (before, candidate) => semanticCheck(before, candidate, { unordered: true }) });
+  assert.equal(unordered.status, "PASS");
+  assert.equal(unordered.attempts, 1);
+});
+
 test("stableCompare: reproducible mismatch FAILs, moving fixture retries then BLOCKED_DATA_CHANGED", async () => {
   const fail = await stableCompare({ pause: 0, sample: async () => ({ before: { t: 1 }, candidate: { t: 2 }, after: { t: 1 } }), check: semanticCheck });
   assert.equal(fail.status, "FAIL");
@@ -189,6 +205,10 @@ test("paginationCheck: positions, repeats, full-page boundary and completeness",
   assert.deepEqual(paginationCheck(full, { page0: [item(0)], page1: [item(1)], tail: [] }), { baseline_count: 50, tail: "EMPTY", completeness: "UNVERIFIED" });
   assert.deepEqual(paginationCheck(full, { page0: [item(0)], page1: [item(1)], tail: [] }, { expectedCount: 50 }), { baseline_count: 50, tail: "EMPTY", completeness: "VERIFIED_COMPLETE" });
   assert.throws(() => paginationCheck(full, { page0: [item(0)], page1: [item(1)], tail: [item(0)] }), /repeats a baseline/);
+  // Above the page cap, one baseline plus one probe verifies the boundary only.
+  assert.deepEqual(paginationCheck(full, { page0: [item(0)], page1: [item(1)], tail: [item(50)] }, { expectedCount: 51 }), { baseline_count: 50, tail: "NONEMPTY", completeness: "PARTIAL_INVENTORY" });
+  assert.throws(() => paginationCheck(full, { page0: [item(0)], page1: [item(1)], tail: [] }, { expectedCount: 51 }), /page after 50 is empty/);
+  assert.throws(() => paginationCheck(base, { page0: [item(1)], page1: [item(2)], tail: [item(9)] }, { expectedCount: 51 }), /expected a full page of 50/);
 });
 
 // ---------- G4: TSV contract ----------

@@ -3,7 +3,7 @@
 // Required: QUALIFICATION_BASE_URL, QUALIFICATION_TOKEN, QUALIFICATION_FIXTURES (JSON or path).
 // Exit: 0 all applicable rows PASS, 1 FAIL, 2 config BLOCKED, 3 fixture/credential BLOCKED.
 import { readFileSync, writeFileSync } from "node:fs";
-import { QualificationClient, resolveGateway, readMatrix, stableCompare, semanticCheck, listEnvelope, paginationCheck, tsvCheck, PAGINATION_BASELINE_LIMIT, UNORDERED_COLLECTION_TOOLS } from "./lib/qualification.mjs";
+import { QualificationClient, resolveGateway, readMatrix, stableCompare, semanticCheck, sameData, sameDataSet, listEnvelope, paginationCheck, tsvCheck, PAGINATION_BASELINE_LIMIT, UNORDERED_COLLECTION_TOOLS } from "./lib/qualification.mjs";
 
 const EXIT = { PASS: 0, FAIL: 1, CONFIG: 2, BLOCKED: 3 };
 const base = process.env.QUALIFICATION_BASE_URL;
@@ -47,6 +47,19 @@ function readFixtures(value) {
   }
 }
 const fixtures = readFixtures(fixtureInput);
+// An omitted count leaves completeness unverified. A supplied count must be a
+// JSON integer; a quoted or malformed value is a configuration error, not a
+// silent request to skip the inventory check.
+function issueCount(value) {
+  if (!Object.hasOwn(value, "issue_count")) return null;
+  const count = value.issue_count;
+  if (typeof count !== "number" || !Number.isInteger(count) || count < 2) {
+    console.error("QUALIFICATION_BLOCKED QUALIFICATION_FIXTURES.issue_count must be an integer >= 2");
+    process.exit(EXIT.CONFIG);
+  }
+  return count;
+}
+const expectedIssueCount = issueCount(fixtures);
 
 function rows() {
   return readMatrix(readFileSync("docs/audit/11_E2E_Qualification_Matrix.tsv", "utf8"));
@@ -204,6 +217,9 @@ async function semantic(mcp, row, fixture, firstRest, firstMcp) {
   return stableCompare({
     pause: retryPauseMs,
     stableKey: value => value?.data,
+    // For explicitly unordered collections, a reordered REST bracket is still a
+    // stable fixture; ordered lists keep the order-sensitive comparison.
+    same: unordered ? sameDataSet : sameData,
     sample: async attempt => {
       const before = attempt === 1 ? firstRest : await executeRest(row, fixture);
       const candidate = attempt === 1 ? firstMcp : await executeMcp(mcp, row, fixture);
@@ -234,10 +250,10 @@ async function tsvContract(mcp) {
   });
 }
 
-async function paginationContract(fixtures) {
+async function paginationContract() {
   const page = async (limit, offset) => listEnvelope(await newClient().rest(`${LIST}&limit=${limit}&offset=${offset}`), { limit, offset });
   const ids = items => items.map(item => item.id);
-  const expectedCount = Number.isInteger(fixtures?.issue_count) ? fixtures.issue_count : null;
+  const expectedCount = expectedIssueCount;
   return stableCompare({
     pause: retryPauseMs,
     stableKey: ids,
@@ -293,7 +309,7 @@ async function main() {
     }
     if (row.tool === "list_issues" && bodies.REST && bodies.MCP) {
       record(rowResult, { transport: "TSV", ...(await tsvContract(mcp)) });
-      record(rowResult, { transport: "PAGINATION", ...(await paginationContract(fixtures)) });
+      record(rowResult, { transport: "PAGINATION", ...(await paginationContract()) });
     }
     results.push(rowResult);
   }

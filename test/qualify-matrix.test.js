@@ -149,6 +149,34 @@ test("matrix runner fails when offset 50 repeats the baseline", async () => {
   assert.equal(check(summary, "E2E-02", "PAGINATION").status, "FAIL");
 });
 
+test("matrix runner reports a bounded partial inventory above the page cap", async () => {
+  const extra = { QUALIFICATION_FIXTURES: JSON.stringify({ ...fixtures, issue_count: 51 }) };
+  const { status, summary } = await matrixWith(["full-page", "tail-more"], extra);
+  assert.equal(status, 0, JSON.stringify(summary));
+  assert.deepEqual(check(summary, "E2E-02", "PAGINATION").detail, { baseline_count: 50, tail: "NONEMPTY", completeness: "PARTIAL_INVENTORY" });
+});
+
+test("matrix runner fails when the page cap contradicts the inventory", async () => {
+  const extra = { QUALIFICATION_FIXTURES: JSON.stringify({ ...fixtures, issue_count: 51 }) };
+  const { status, summary } = await matrixWith(["full-page"], extra);
+  assert.equal(status, 1);
+  assert.equal(check(summary, "E2E-02", "PAGINATION").status, "FAIL");
+});
+
+test("matrix runner rejects a malformed issue_count", () => {
+  for (const value of ["6", 1, 6.5, null, true]) {
+    const { result } = plan({ QUALIFICATION_FIXTURES: JSON.stringify({ ...fixtures, issue_count: value }) });
+    assert.equal(result.status, 2, JSON.stringify(value));
+  }
+});
+
+test("matrix runner tolerates reordered unordered relationships", async () => {
+  const { status, summary } = await matrix(["child-reorder"]);
+  assert.equal(status, 0, JSON.stringify(summary));
+  assert.equal(check(summary, "E2E-37", "REST/MCP").status, "PASS");
+  assert.equal(check(summary, "E2E-37", "REST/MCP").attempts, 1);
+});
+
 test("matrix runner rejects invalid retry timing", async () => {
   const { status } = await matrixWith([], { QUALIFICATION_RETRY_PAUSE_MS: "-1" });
   assert.equal(status, 2);
