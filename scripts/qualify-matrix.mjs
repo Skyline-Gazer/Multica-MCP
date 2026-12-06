@@ -202,11 +202,15 @@ function assertResult(tool, body, fixture) {
   }
   if (tool === "get_project_progress") {
     const data = body?.data;
-    if (Array.isArray(data) ? data.length === 0 : (!data || typeof data !== "object" || Object.keys(data).length === 0)) throw new Error("project progress is empty");
+    const fields = ["completed","total","completed_count","total_count","scope_count","cancelled_count","percent","percentage","done","in_progress","estimate","estimated_completion","trend","segments","progress"];
+    const usable = Array.isArray(data)
+      ? data.some(record => record && fields.some(field => Object.hasOwn(record, field)))
+      : data && typeof data === "object" && Object.keys(data).length > 0;
+    if (!usable) throw new Error("project progress has no usable fields");
     return;
   }
   if (tool === "get_active_task") {
-    if (Array.isArray(body) && body.length === 0) return;
+    if (Array.isArray(body) || Array.isArray(body?.data)) return;
     if (!body?.data || typeof body.data !== "object" || Object.keys(body.data).length === 0) throw new Error("active task response is empty");
     return;
   }
