@@ -80,7 +80,7 @@ async function rpc(method, params, { notification = false } = {}) {
   const nextSession = response.headers.get("mcp-session-id");
   if (nextSession) sessionId = nextSession;
   if (notification) {
-    if (!response.ok && response.status !== 202) throw new SmokeFailure(`MCP notification HTTP ${response.status}`);
+    if (response.status !== 202) throw new SmokeFailure(`MCP notification expected HTTP 202, received ${response.status}`);
     return null;
   }
   if (!response.ok) throw new SmokeFailure(`MCP ${method} HTTP ${response.status}`);
@@ -137,10 +137,11 @@ function sameSet(left, right) {
   return left.size === right.size && [...left].every(value => right.has(value));
 }
 
-function validateTsv(text) {
+function validateTsv(text, requireRows) {
   const lines = text.trim().split(/\r?\n/).filter(line => !line.startsWith("#"));
   const header = lines[0]?.split("\t") ?? [];
   if (!header.includes("identifier") || !header.includes("status")) throw new SmokeFailure("TSV issue projection missing requested columns");
+  if (requireRows && lines.length < 2) throw new SmokeFailure("TSV issue projection has no data rows");
   if (lines.slice(1).some(line => line.split("\t").length !== header.length)) throw new SmokeFailure("TSV issue projection has inconsistent columns");
 }
 
@@ -185,7 +186,7 @@ async function run() {
   if (!sameSet(restIssueIds, mcpIssueIds)) throw new SmokeFailure("REST and MCP issue lists differ");
 
   const tsv = await callTool("list_issues", { view: "compact", format: "tsv", fields: "identifier,status" });
-  if (restIssueIds.size) validateTsv(tsv);
+  if (restIssueIds.size) validateTsv(tsv, true);
 
   const issueId = [...restIssueIds][0] ?? [...mcpIssueIds][0];
   if (!issueId) throw new FixtureRequired("no issue available for issue-scoped tools");
