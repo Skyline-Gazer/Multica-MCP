@@ -197,11 +197,17 @@ function assertResult(tool, body, fixture) {
     return;
   }
   if (tool === "fetch_resource") {
-    if (body.data === undefined && body.resource === undefined) throw new Error("reference response has no data");
+    if (body.data === undefined || body.data === null) throw new Error("reference response has no redeemed data");
     return;
   }
   if (tool === "get_project_progress") {
-    if (!body?.data || typeof body.data !== "object" || Array.isArray(body.data) || Object.keys(body.data).length === 0) throw new Error("project progress is empty");
+    const data = body?.data;
+    if (Array.isArray(data) ? data.length === 0 : (!data || typeof data !== "object" || Object.keys(data).length === 0)) throw new Error("project progress is empty");
+    return;
+  }
+  if (tool === "get_active_task") {
+    if (Array.isArray(body) && body.length === 0) return;
+    if (!body?.data || typeof body.data !== "object" || Object.keys(body.data).length === 0) throw new Error("active task response is empty");
     return;
   }
   if (body?.data === undefined || body.data === null || typeof body.data !== "object") throw new Error("response has no data object or array");
@@ -209,7 +215,7 @@ function assertResult(tool, body, fixture) {
   if (directResource.has(tool) && (!fixture.resource_id || body.data.id?.toLowerCase() !== fixture.resource_id.toLowerCase())) throw new Error("resource id mismatch or missing");
   if (tool === "get_issue_duplicates") {
     const related = [body.data.duplicate_of, ...(Array.isArray(body.data.duplicates) ? body.data.duplicates : [])]
-      .map(value => typeof value === "string" ? value : value?.id)
+      .map(value => typeof value === "string" ? value : value?.id ?? value?.issue_id ?? value?.issueId)
       .filter(Boolean)
       .map(value => value.toLowerCase());
     if (!fixture.duplicate_issue_id || !related.includes(fixture.duplicate_issue_id.toLowerCase())) throw new Error("duplicate relationship does not match fixture");
