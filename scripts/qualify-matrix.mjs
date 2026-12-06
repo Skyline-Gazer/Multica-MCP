@@ -177,7 +177,7 @@ function assertResult(tool, body, fixture) {
     const records = arrayFrom(body);
     if (!records) throw new Error("list response has no records");
     if (tool === "list_projects" && fixture.project_id) {
-      if (!records.length || records.some(record => record?.id?.toLowerCase() !== fixture.project_id.toLowerCase())) throw new Error("project list does not match fixture");
+      if (records.length !== 1 || records[0]?.id?.toLowerCase() !== fixture.project_id.toLowerCase()) throw new Error("project list must contain exactly the fixture project");
     }
     if (tool === "list_issues" && fixture.issue_id && records.length === 0) throw new Error("issue list is empty for a project with an issue fixture");
     if (fixture.project_id && records.some(record => record?.project_id && record.project_id.toLowerCase() !== fixture.project_id.toLowerCase())) throw new Error("list contains a foreign project record");
@@ -198,6 +198,10 @@ function assertResult(tool, body, fixture) {
   }
   if (tool === "fetch_resource") {
     if (body.data === undefined && body.resource === undefined) throw new Error("reference response has no data");
+    return;
+  }
+  if (tool === "get_project_progress") {
+    if (!body?.data || typeof body.data !== "object" || Array.isArray(body.data) || Object.keys(body.data).length === 0) throw new Error("project progress is empty");
     return;
   }
   if (body?.data === undefined || body.data === null || typeof body.data !== "object") throw new Error("response has no data object or array");
