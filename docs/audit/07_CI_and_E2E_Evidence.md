@@ -58,9 +58,13 @@ The `test` job runs on Node 24 and executes:
 - `ALIGNED_VERIFIED` is 0 because live evidence is required by the definition.
 - Mock/CI success proves code paths, not upstream compatibility.
 
-A runnable live check is committed at `scripts/live-smoke.mjs` (`npm run test:live`). Without credentials it exits `LIVE_SMOKE_BLOCKED` with code 2 and prints no secret values. With credentials it checks diagnostics, an issue list and MCP initialize/tools-list.
+A runnable live check is committed at `scripts/live-smoke.mjs` (`npm run test:live`) and the machine-readable boundary is `11_E2E_Qualification_Matrix.tsv` (delivered by PR #34). The manual, protected `Live Smoke` workflow is `.github/workflows/live-qualification.yml`; it was not triggered. It exercises the real gateway with only `GATEWAY_URL` and `MCP_ACCESS_TOKEN`: diagnostics, REST/MCP list parity, MCP initialize/initialized/tools-list, read-only `tools/call` operations and reference redemption. Without credentials it fails with `LIVE_SMOKE_BLOCKED` and prints no secret values.
 
-To unblock, the Owner must provide one of:
+To unblock the smoke, the Owner must provide one of:
 
-1. A protected CI environment with `MULTICA_PAT`, `MULTICA_WORKSPACE_ID`, `MULTICA_PROJECT_ID`, `MCP_ACCESS_TOKEN`, and a test project; or
-2. A one-time local `.dev.vars` (never committed) and authorization to run the live smoke script.
+1. A protected CI environment with only `GATEWAY_URL` and `MCP_ACCESS_TOKEN`; or
+2. For operator diagnosis only, securely export `GATEWAY_URL` and `MCP_ACCESS_TOKEN` into the process environment before `npm run test:live`. The Node script does not load `.dev.vars`. Do not type a literal token into shell history, enable tracing, or print the environment. Local diagnosis is not acceptance evidence.
+
+The upstream `MULTICA_PAT`, workspace ID and project ID belong only on the Worker; do not put them in CI.
+
+Prerequisite: PRs #33 and #34 are merged into dev and their smoke, matrix and workflow files are present in this integration branch. Use the protected workflow and the current [runtime runbook](12_Final_Runtime_Qualification_Runbook.md) for final qualification; this historical evidence is not a current live PASS.
