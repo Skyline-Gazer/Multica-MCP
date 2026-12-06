@@ -76,7 +76,8 @@ function startMock() {
           else if (name === "list_issues") data = { data: { items: [{ id: I }] } };
           else if (name.startsWith("list_")) data = { data: [] };
           else if (name === "get_issue") data = args?.issue_id === I ? { data: { id: I } } : { data: { id: "00000000-0000-4000-8000-000000000000" } };
-          else if (name.startsWith("get_project")) data = { data: { id: P } };
+          else if (name === "get_project_progress") data = { data: { id: P, percent: 50 } };
+      else if (name.startsWith("get_project")) data = { data: { id: P } };
           else if (name === "get_issue_comments" && args?.delivery === "reference") data = { resource: { url: "/api/v1/resources/abc.json" } };
           else if (name === "fetch_resource") data = { data: [] };
           else if (name === "get_issue_duplicates") data = args?.issue_id === I ? { data: { duplicate_of: fixtures.duplicate_issue_id, duplicates: [fixtures.duplicate_issue_id] } } : { data: {} };
@@ -88,6 +89,7 @@ function startMock() {
       }
       const send = payload => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(payload)); };
       if (req.url.startsWith("/api/v1/diagnostics")) return send({ configured: true, upstream: { account: { status: "PASS" }, projects: { status: "PASS" } } });
+      if (req.url.endsWith("/progress")) return send({ data: { id: P, percent: 50 } });
       if (req.url.startsWith("/api/v1/projects/")) return send({ data: { id: P } });
       if (req.url.startsWith("/api/v1/projects")) return send({ data: [{ id: P }] });
       if (req.url.startsWith("/api/v1/issues") && req.url.includes("delivery=reference")) return send({ resource: { url: "/api/v1/resources/abc.json" } });
