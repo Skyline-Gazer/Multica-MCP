@@ -54,10 +54,12 @@ jobs:
         with:
           name: controlled-negative
           path: controlled-negative.json
-          if-no-files-found: warn
+          if-no-files-found: error
   expired:
     needs: preflight
     runs-on: ubuntu-latest
+    # Product TTL is 900 s; wait + grace + bounded request timeouts stay well under 30 min.
+    timeout-minutes: 30
     environment: live-qualification
     steps:
       - uses: actions/checkout@v4
@@ -70,16 +72,18 @@ jobs:
           QUALIFICATION_TOKEN: ${{ secrets.MCP_ACCESS_TOKEN }}
           QUALIFICATION_FIXTURES: ${{ inputs.fixtures_json }}
           QUALIFICATION_EXPIRED_OUTPUT: expired-reference.json
+          QUALIFICATION_MAX_WAIT_MS: "960000"
         run: npm run test:expired
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: expired-reference
           path: expired-reference.json
-          if-no-files-found: warn
+          if-no-files-found: error
   qualify:
     needs: preflight
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: live-qualification
     steps:
       - uses: actions/checkout@v4
@@ -112,7 +116,37 @@ jobs:
           path: |
             qualification-results.json
             qualification-negative.json
-          if-no-files-found: warn
+          if-no-files-found: error
       - name: Propagate result
         if: steps.matrix.outcome != 'success' || steps.negative.outcome != 'success'
         run: exit 1
+  aggregate:
+    # Single qualification verdict: every required job and every evidence artifact.
+    needs: [guard, preflight, controlled, expired, qualify]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every qualification job
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -e 'to_entries | length == 5 and all(.value.result == "success")' > /dev/null || {
+            echo "::error::QUALIFICATION_INCOMPLETE $(echo "$RESULTS" | jq -c 'map_values(.result)')"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v4
+        with:
+          path: evidence
+      - name: Validate evidence
+        env:
+          QUALIFICATION_EXPECTED_SHA: ${{ github.sha }}
+          QUALIFICATION_AGGREGATE_OUTPUT: evidence/qualification-aggregate.json
+        run: node scripts/qualify-aggregate.mjs evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualification-aggregate
+          path: evidence/qualification-aggregate.json
+          if-no-files-found: error

@@ -40,91 +40,107 @@ async function runCase(id, name, env, handler, request) {
   }
 }
 
+const A = "44444444-4444-4444-8444-444444444444";
+const PAT_MARKER = bindings.MULTICA_PAT;
+const SK_MARKER = "sk-SyntheticMarker0123456789";
 const json = value => new Reply(JSON.stringify(value), { headers: { "content-type": "application/json" } });
 const calls = [];
-const upstream = async request => {
-  const url = new URL(request.url);
-  calls.push({ origin: url.origin, path: url.pathname, auth: request.headers.get("authorization") });
-  if (url.origin !== "https://api.multica.ai") return new Reply("unexpected", { status: 400 });
-  if (url.pathname === "/api/me") return json({ id: "account" });
-  if (url.pathname === "/api/projects") return json({ projects: [{ id: P, title: "Synthetic" }] });
-  if (url.pathname === "/api/issues/" + I) return json({ id: I, project_id: P });
-  if (url.pathname === "/api/issues/" + I + "/active-task") return json({ tasks: [] });
-  return new Reply("unexpected", { status: 404 });
+// One recording upstream; each case overrides only the path under test.
+function upstream(overrides = {}) {
+  return async request => {
+    const url = new URL(request.url);
+    calls.push({ origin: url.origin, path: url.pathname, auth: request.headers.get("authorization") });
+    if (url.origin !== "https://api.multica.ai") return new Reply("unexpected", { status: 400 });
+    if (Object.hasOwn(overrides, url.pathname)) return overrides[url.pathname]();
+    if (url.pathname === "/api/me") return json({ id: "account" });
+    if (url.pathname === "/api/projects") return json({ projects: [{ id: P, title: "Synthetic" }] });
+    if (url.pathname === "/api/issues/" + I) return json({ id: I, project_id: P });
+    return new Reply("unexpected", { status: 404 });
+  };
+}
+const body = text => JSON.parse(text);
+const run = async (id, name, overrides, path, check, env = bindings) => {
+  calls.length = 0;
+  await runCase(id, name, env, upstream(overrides), { path, assert: check });
 };
 
-await runCase("NEG-10", "missing configuration", { MCP_ACCESS_TOKEN: key }, async () => new Reply("unexpected", { status: 500 }), {
-  path: "/api/v1/projects",
-  assert: (response, text) => { assert.equal(response.status, 503); assert.match(text, /service_not_configured/); },
+await run("NEG-10", "missing configuration", {}, "/api/v1/projects", (response, text) => {
+  assert.equal(response.status, 503);
+  assert.equal(body(text).error, "service_not_configured");
+  assert.equal(calls.length, 0, "no upstream request without configuration");
+}, { MCP_ACCESS_TOKEN: key });
+
+await run("NEG-11", "redirect refusal", {
+  "/api/projects": () => new Reply(null, { status: 302, headers: { location: "https://evil.invalid/collect" } }),
+}, "/api/v1/projects", (response, text) => {
+  assert.equal(response.status, 502);
+  assert.equal(body(text).error, "upstream_redirect_refused");
+  const redirected = calls.filter(call => call.path === "/api/projects");
+  assert.equal(redirected.length, 1, "the redirecting upstream request was made exactly once");
+  assert.equal(redirected[0].origin, "https://api.multica.ai");
+  assert.equal(redirected[0].auth, "Bearer " + PAT_MARKER);
+  assert.ok(calls.every(call => call.origin === "https://api.multica.ai"), "redirect destination never contacted");
+  assert.ok(!text.includes("evil.invalid"));
 });
 
-calls.length = 0;
-await runCase("NEG-11", "redirect refusal", bindings, async request => {
-  const url = new URL(request.url);
-  calls.push({ origin: url.origin, path: url.pathname, auth: request.headers.get("authorization") });
-  if (url.pathname === "/api/me") return json({ id: "account" });
-  if (url.pathname === "/api/projects") return new Reply(null, { status: 302, headers: { location: "https://evil.invalid/collect" } });
-  return new Reply("unexpected", { status: 404 });
-}, {
-  path: "/api/v1/projects",
-  assert: (response, text) => {
-    assert.equal(response.status, 502);
-    assert.match(text, /upstream_redirect_refused/);
-    assert.ok(calls.every(call => call.origin === "https://api.multica.ai"));
-    assert.ok(calls.every(call => call.auth === "Bearer mul_test_dummy_only"));
-  },
+await run("NEG-12a", "malformed JSON", {
+  "/api/projects": () => new Reply("{not-json", { headers: { "content-type": "application/json" } }),
+}, "/api/v1/projects", (response, text) => { assert.equal(response.status, 502); assert.equal(body(text).error, "upstream_invalid_json"); });
+
+await run("NEG-12b", "invalid envelope", {
+  "/api/projects": () => json({ projects: "not-a-list" }),
+}, "/api/v1/projects", (response, text) => { assert.equal(response.status, 502); assert.equal(body(text).error, "upstream_unsupported_shape"); });
+
+await run("NEG-12c", "invalid row", {
+  "/api/agents": () => json({ agents: [42] }),
+}, "/api/v1/agents", (response, text) => { assert.equal(response.status, 502); assert.equal(body(text).error, "unsupported_compact_shape"); });
+
+await run("NEG-12d", "legitimate empty collection", {
+  ["/api/issues/" + I + "/active-task"]: () => json({ tasks: [] }),
+}, "/api/v1/issues/" + I + "/active-task", (response, text) => {
+  assert.equal(response.status, 200);
+  assert.deepEqual(body(text).data, []);
+  assert.ok(calls.some(call => call.path === "/api/issues/" + I + "/active-task"));
 });
 
-calls.length = 0;
-await runCase("NEG-12a", "malformed JSON", bindings, async request => {
-  const url = new URL(request.url);
-  calls.push({ origin: url.origin, path: url.pathname });
-  if (url.pathname === "/api/me") return json({ id: "account" });
-  if (url.pathname === "/api/projects") return new Reply("{not-json", { headers: { "content-type": "application/json" } });
-  return new Reply("unexpected", { status: 404 });
-}, { path: "/api/v1/projects", assert: (response, text) => { assert.equal(response.status, 502); assert.match(text, /upstream_invalid_json/); } });
-
-calls.length = 0;
-await runCase("NEG-12b", "invalid response shape", bindings, async request => {
-  const url = new URL(request.url);
-  calls.push({ origin: url.origin, path: url.pathname });
-  if (url.pathname === "/api/me") return json({ id: "account" });
-  if (url.pathname === "/api/projects") return json({ projects: "not-a-list" });
-  return new Reply("unexpected", { status: 404 });
-}, { path: "/api/v1/projects", assert: (response, text) => { assert.equal(response.status, 502); assert.match(text, /upstream_unsupported_shape/); } });
-
-calls.length = 0;
-await runCase("NEG-12c", "legitimate empty response", bindings, upstream, {
-  path: "/api/v1/issues/" + I + "/active-task",
-  assert: async (response, text) => { assert.equal(response.status, 200); assert.deepEqual(JSON.parse(text).data, []); },
+await run("NEG-12e", "legitimate empty map", {
+  ["/api/issues/" + I + "/metadata"]: () => json({ metadata: {} }),
+}, "/api/v1/issues/" + I + "/metadata", (response, text) => {
+  assert.equal(response.status, 200);
+  assert.deepEqual(body(text).data, {});
+  assert.ok(calls.some(call => call.path === "/api/issues/" + I + "/metadata"));
 });
 
-calls.length = 0;
-await runCase("NEG-12d", "oversized response", bindings, async request => {
-  const url = new URL(request.url);
-  calls.push({ origin: url.origin, path: url.pathname });
-  if (url.pathname === "/api/me") return json({ id: "account" });
-  if (url.pathname === "/api/projects") return new Reply(JSON.stringify({ projects: [{ id: P, title: "x".repeat(600 * 1024) }] }), { headers: { "content-type": "application/json" } });
-  return new Reply("unexpected", { status: 404 });
-}, { path: "/api/v1/projects", assert: (response, text) => { assert.equal(response.status, 502); assert.match(text, /upstream_response_too_large/); } });
+await run("NEG-12f", "oversized response", {
+  "/api/projects": () => new Reply(JSON.stringify({ projects: [{ id: P, title: "x".repeat(600 * 1024) }] }), { headers: { "content-type": "application/json" } }),
+}, "/api/v1/projects", (response, text) => { assert.equal(response.status, 502); assert.equal(body(text).error, "upstream_response_too_large"); });
 
-calls.length = 0;
-await runCase("NEG-12e", "synthetic credential-marker redaction", bindings, async request => {
-  const url = new URL(request.url);
-  calls.push({ origin: url.origin, path: url.pathname });
-  if (url.pathname === "/api/me") return json({ id: "account" });
-  if (url.pathname === "/api/projects") return json({ projects: [{ id: P, title: "Synthetic", secret: "sk-synthetic-marker", url: "https://user:synthetic-password@example.invalid/x" }] });
-  return new Reply("unexpected", { status: 404 });
-}, {
-  path: "/api/v1/projects",
-  assert: (response, text) => {
-    assert.equal(response.status, 200);
-    assert.ok(!text.includes("sk-synthetic-marker"));
-    assert.ok(!text.includes("synthetic-password"));
-  },
+// Markers sit in `title`, which compact projection keeps, so only redaction can remove them.
+await run("NEG-12g", "secret-marker redaction in a projected field", {
+  "/api/projects": () => json({ projects: [{ id: P, title: `Synthetic ${SK_MARKER} and ${PAT_MARKER}` }] }),
+}, "/api/v1/projects", (response, text) => {
+  assert.equal(response.status, 200);
+  const data = body(text).data;
+  assert.equal(data.length, 1);
+  assert.equal(data[0].id, P);
+  assert.equal(data[0].title, "Synthetic [REDACTED] and [REDACTED]");
+  assert.ok(!text.includes(SK_MARKER) && !text.includes(PAT_MARKER));
 });
 
-const summary = { generated_at: new Date().toISOString(), pass: results.filter(r => r.status === "PASS").length, fail: results.filter(r => r.status === "FAIL").length, results };
-writeFileSync("controlled-negative.json", JSON.stringify(summary, null, 2) + "\n");
+await run("NEG-12h", "credential-bearing MCP server URL sanitization", {
+  ["/api/agents/" + A + "/mcp-servers"]: () => json({ servers: [{ id: "srv-1", name: "Synthetic server", url: "https://syn-user:syn-pass-marker@mcp.example.test/private/tokenpath?key=syn-query-marker#frag" }] }),
+}, "/api/v1/agents/" + A + "/mcp-servers", (response, text) => {
+  assert.equal(response.status, 200);
+  const data = body(text).data;
+  assert.equal(data.length, 1);
+  assert.equal(data[0].id, "srv-1");
+  assert.equal(data[0].name, "Synthetic server");
+  assert.equal(data[0].url, "https://mcp.example.test");
+  for (const marker of ["syn-user", "syn-pass-marker", "syn-query-marker", "tokenpath", "frag"]) assert.ok(!text.includes(marker), marker);
+});
+
+const summary = { generated_at: new Date().toISOString(), git_sha: process.env.GITHUB_SHA ?? null, evidence: "controlled_runtime_synthetic_upstream", pass: results.filter(r => r.status === "PASS").length, fail: results.filter(r => r.status === "FAIL").length, results };
+writeFileSync(process.env.QUALIFICATION_CONTROLLED_OUTPUT ?? "controlled-negative.json", JSON.stringify(summary, null, 2) + "\n");
 console.log(`CONTROLLED_NEGATIVE pass=${summary.pass} fail=${summary.fail}`);
+for (const row of results.filter(r => r.status !== "PASS")) console.error(`  ${row.id} ${row.reason}`);
 if (summary.fail) process.exit(1);

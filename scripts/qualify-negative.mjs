@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Controlled negative qualification. Requires an isolated Worker; never targets production.
 import { readFileSync, writeFileSync } from "node:fs";
+import { resolveGateway } from "./lib/qualification.mjs";
 
 const EXIT = { PASS: 0, FAIL: 1, CONFIG: 2, BLOCKED: 3 };
 const base = process.env.QUALIFICATION_BASE_URL;
@@ -16,13 +17,12 @@ const fixtures = (() => {
 const output = process.env.QUALIFICATION_NEGATIVE_OUTPUT ?? "qualification-negative.json";
 const timeout = Number(process.env.QUALIFICATION_TIMEOUT_MS ?? 15000);
 if (!base || !token) { console.error("NEGATIVE_BLOCKED missing QUALIFICATION_BASE_URL or QUALIFICATION_TOKEN"); process.exit(EXIT.CONFIG); }
-const parsedBase = new URL(base);
-const local = parsedBase.hostname === "localhost" || parsedBase.hostname === "127.0.0.1";
-if (!local && !/^multica-mcp-qualification\.[a-z0-9-]+\.workers\.dev$/.test(parsedBase.hostname)) { console.error("NEGATIVE_BLOCKED gateway is not an isolated qualification hostname"); process.exit(EXIT.CONFIG); }
-if (parsedBase.protocol !== "https:" && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(parsedBase.href)) { console.error("NEGATIVE_BLOCKED gateway must be HTTPS (HTTP only for localhost)"); process.exit(EXIT.CONFIG); }
+let parsedBase;
+try { parsedBase = resolveGateway(base); } catch (error) { console.error(`NEGATIVE_BLOCKED ${error.message}`); process.exit(EXIT.CONFIG); }
+if (!Number.isFinite(timeout) || timeout <= 0) { console.error("NEGATIVE_BLOCKED invalid QUALIFICATION_TIMEOUT_MS"); process.exit(EXIT.CONFIG); }
 
 async function request(path, options = {}) {
-  const target = new URL(path, base);
+  const target = new URL(path, parsedBase);
   if (target.origin !== parsedBase.origin) throw new Error("refusing cross-origin resource URL");
   const response = await fetch(target, {
     ...options,
@@ -57,7 +57,6 @@ const cases = [
 
 const results = [];
 for (const item of cases) {
-  if (item.status === "BLOCKED") { results.push({ id: item.id, name: item.name, status: "BLOCKED", reason: item.reason }); continue; }
   if (item.fixture && !fixtures[item.fixture]) { results.push({ id: item.id, name: item.name, status: "BLOCKED_REQUIRED", reason: `missing fixture ${item.fixture}` }); continue; }
   try {
     const ok = await item.run(item.fixture ? fixtures[item.fixture] : undefined);
@@ -66,7 +65,7 @@ for (const item of cases) {
     results.push({ id: item.id, name: item.name, status: "FAIL", reason: error.message });
   }
 }
-const summary = { generated_at: new Date().toISOString(), base_url: new URL(base).origin, pass: results.filter(r => r.status === "PASS").length, fail: results.filter(r => r.status === "FAIL").length, blocked: 0, blocked_required: results.filter(r => r.status === "BLOCKED_REQUIRED").length, results };
+const summary = { generated_at: new Date().toISOString(), git_sha: process.env.GITHUB_SHA ?? null, scope: "NEG-01..NEG-08 only; NEG-09 expired-reference and NEG-10..12 controlled runtime are separate artifacts", base_url: parsedBase.origin, pass: results.filter(r => r.status === "PASS").length, fail: results.filter(r => r.status === "FAIL").length, blocked_required: results.filter(r => r.status === "BLOCKED_REQUIRED").length, results };
 writeFileSync(output, JSON.stringify(summary, null, 2) + "\n");
 console.log(`NEGATIVE_QUALIFICATION pass=${summary.pass} fail=${summary.fail} blocked_required=${summary.blocked_required} output=${output}`);
 if (summary.fail) process.exit(EXIT.FAIL);

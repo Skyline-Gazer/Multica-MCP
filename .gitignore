@@ -6,3 +6,8 @@ dist/
 .env*
 !.env.example
 *.log
+
+# qualification evidence (CI artifacts only)
+qualification-*.json
+controlled-negative.json
+expired-reference.json
