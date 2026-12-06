@@ -75,7 +75,7 @@ function startMock() {
           let data;
           if (name === "list_projects") data = { data: [{ id: P }] };
           else if (name === "list_issues" && args?.format === "tsv") return reply({ content: [{ type: "text", text: "identifier\tstatus\nABC-1\topen\n" }] });
-          else if (name === "list_issues") data = { data: { items: [{ id: I, identifier: "ABC-1" }] } };
+          else if (name === "list_issues") data = { data: { items: [{ id: I, identifier: "ABC-1", status: "open" }] } };
           else if (name.startsWith("list_")) data = { data: [] };
           else if (name === "get_issue") data = args?.issue_id === I ? { data: { id: I } } : { data: { id: "00000000-0000-4000-8000-000000000000" } };
           else if (name === "get_project_progress") data = { data: { id: P, percent: 50 } };
@@ -104,7 +104,7 @@ function startMock() {
       if (path === `/api/v1/issues/${I}/duplicates`) return send({ data: { duplicate_of: fixtures.duplicate_issue_id, duplicates: [fixtures.duplicate_issue_id] } });
       if (path.startsWith(`/api/v1/issues/${I}/children`)) return send({ data: [{ id: fixtures.child_issue_id }] });
       if (req.url.includes("limit=1") && req.url.includes("offset=1")) return send({ data: { items: [] } });
-      if (path.startsWith("/api/v1/issues")) return send({ data: { items: [{ id: I, identifier: "ABC-1" }] } });
+      if (path.startsWith("/api/v1/issues")) return send({ data: { items: [{ id: I, identifier: "ABC-1", status: "open" }] } });
       if (["/api/v1/agents", "/api/v1/skills", "/api/v1/workflows", "/api/v1/runtimes", "/api/v1/squads", "/api/v1/issue-statuses"].some(entry => path === entry)) return send({ data: [] });
       if (path.startsWith("/api/v1/agents")) return send({ data: { id: fixtures.agent_id } });
       if (path.startsWith("/api/v1/skills")) return send({ data: { id: fixtures.skill_id } });

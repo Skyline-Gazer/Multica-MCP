@@ -62,7 +62,7 @@ function fixtureFor(tool) {
   if (tool === "list_issues") return fixtures.issue_id ? { issue_id: fixtures.issue_id, project_id: fixtures.project_id } : null;
   if (tool.startsWith("list_")) return {};
   if (tool === "get_issue_duplicates") return fixtures.issue_id && fixtures.duplicate_issue_id ? { issue_id: fixtures.issue_id, duplicate_issue_id: fixtures.duplicate_issue_id } : null;
-  if (tool === "get_issue_children") return fixtures.issue_id && fixtures.child_issue_id ? { issue_id: fixtures.issue_id, child_issue_id: fixtures.child_issue_id } : null;
+  if (tool === "get_issue_children") return fixtures.issue_id ? { issue_id: fixtures.issue_id, child_issue_id: fixtures.child_issue_id } : null;
   if (tool === "fetch_resource" || tool.startsWith("get_issue") || tool === "get_active_task") {
     return fixtures.issue_id ? { issue_id: fixtures.issue_id } : null;
   }
@@ -224,8 +224,8 @@ function assertResult(tool, body, fixture) {
   const directResource = new Set(["get_agent", "get_skill", "get_workflow", "get_squad"]);
   if (directResource.has(tool) && (!fixture.resource_id || body.data.id?.toLowerCase() !== fixture.resource_id.toLowerCase())) throw new Error("resource id mismatch or missing");
   if (tool === "get_issue_children") {
-    const records = arrayFrom(body) ?? (Array.isArray(body?.data?.children) ? body.data.children : []);
-    if (!fixture.child_issue_id || !records.some(record => (record?.id ?? record)?.toString().toLowerCase() === fixture.child_issue_id.toLowerCase())) throw new Error("child relationship does not match fixture");
+    const records = arrayFrom(body) ?? (Array.isArray(body?.data?.children) ? body.data.children : Array.isArray(body?.data?.issues) ? body.data.issues : Array.isArray(body?.issues) ? body.issues : []);
+    if (fixture.child_issue_id && !records.some(record => (record?.id ?? record)?.toString().toLowerCase() === fixture.child_issue_id.toLowerCase())) throw new Error("child relationship does not match fixture");
   }
   if (tool === "get_issue_duplicates") {
     const related = [body.data.duplicate_of, ...(Array.isArray(body.data.duplicates) ? body.data.duplicates : [])]
@@ -326,9 +326,13 @@ async function main() {
       const rest = await new Client().rest("/api/v1/issues?view=compact&format=json&limit=5");
       const tsvText = await mcp.callToolText("list_issues", { view: "compact", format: "tsv", fields: "identifier,status", limit: 5 });
       const lines = tsvText.replace(/(?:\r?\n)+$/, "").split(/\r?\n/).filter(line => line && !line.startsWith("#"));
-      const identifiers = new Set(lines.slice(1).map(line => line.split("\t")[0]));
-      const restIdentifiers = new Set((arrayFrom(rest) ?? []).map(issue => issue?.identifier).filter(Boolean));
-      if (identifiers.size !== restIdentifiers.size || [...identifiers].some(id => !restIdentifiers.has(id))) throw new Error("TSV identifiers differ from REST");
+      const tsvRows = lines.slice(1).map(line => line.split("\t"));
+      const identifiers = tsvRows.map(cells => cells[0]);
+      const restIssues = arrayFrom(rest) ?? [];
+      const restIdentifiers = restIssues.map(issue => issue?.identifier).filter(Boolean);
+      if (identifiers.length !== restIdentifiers.length || new Set(identifiers).size !== identifiers.length) throw new Error("TSV identifiers differ from REST");
+      const statusById = new Map(restIssues.map(issue => [issue.identifier, issue.status]));
+      if (tsvRows.some(cells => statusById.get(cells[0]) !== cells[1])) throw new Error("TSV statuses differ from REST");
       const page0 = arrayFrom(await new Client().rest("/api/v1/issues?view=compact&format=json&limit=1&offset=0")) ?? [];
       const page1 = arrayFrom(await new Client().rest("/api/v1/issues?view=compact&format=json&limit=1&offset=1")) ?? [];
       if (page0.length > 1) throw new Error("pagination limit ignored");

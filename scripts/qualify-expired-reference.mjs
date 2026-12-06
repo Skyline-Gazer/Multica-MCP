@@ -9,6 +9,8 @@ const timeout = Number(process.env.QUALIFICATION_TIMEOUT_MS ?? 15000);
 const output = process.env.QUALIFICATION_EXPIRED_OUTPUT ?? "expired-reference.json";
 if (!base || !token || !fixtures.issue_id) { console.error("EXPIRED_BLOCKED missing gateway or issue fixture"); process.exit(2); }
 const baseUrl = new URL(base);
+const local = baseUrl.hostname === "localhost" || baseUrl.hostname === "127.0.0.1";
+if (!local && !/^multica-mcp-qualification\.[a-z0-9-]+\.workers\.dev$/.test(baseUrl.hostname)) { console.error("EXPIRED_BLOCKED gateway is not the isolated qualification Worker"); process.exit(2); }
 
 async function rest(path, options = {}) {
   const target = new URL(path, baseUrl);
@@ -34,10 +36,12 @@ if (!/expired_reference/.test(after.text)) { console.error("EXPIRED_FAIL wrong e
 
 const mcp = await fetch(new URL("/mcp", baseUrl), { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "expired-reference", version: "1" } } }), signal: AbortSignal.timeout(timeout) });
 if (!mcp.ok) { console.error(`EXPIRED_FAIL MCP initialize ${mcp.status}`); process.exit(1); }
+const sessionId = mcp.headers.get("mcp-session-id");
+const sessionHeaders = sessionId ? { "Mcp-Session-Id": sessionId } : {};
 const initialized = await mcp.json();
 const protocol = initialized.result?.protocolVersion;
 if (!protocol) { console.error("EXPIRED_FAIL MCP protocol"); process.exit(1); }
-await fetch(new URL("/mcp", baseUrl), { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "MCP-Protocol-Version": protocol }, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }), signal: AbortSignal.timeout(timeout) });
+await fetch(new URL("/mcp", baseUrl), { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "MCP-Protocol-Version": protocol, ...sessionHeaders }, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized", params: {} }), signal: AbortSignal.timeout(timeout) });
 const mcpResult = await fetch(new URL("/mcp", baseUrl), { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${token}`, "MCP-Protocol-Version": protocol }, body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "fetch_resource", arguments: { url: resource.url } } }), signal: AbortSignal.timeout(timeout) });
 const mcpBody = await mcpResult.json();
 if (!mcpBody.result?.isError || !/expired_reference/.test(mcpBody.result?.content?.[0]?.text ?? "")) { console.error("EXPIRED_FAIL MCP expired behavior"); process.exit(1); }
