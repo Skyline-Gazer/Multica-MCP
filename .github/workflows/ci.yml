@@ -19,3 +19,11 @@ jobs:
       - run: npm run build
       - run: npm run test:runtime
       - run: npm run test:mcp-runtime
+      - run: npm run test:controlled
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: controlled-negative-ci
+          path: controlled-negative.json
+          if-no-files-found: error
+          overwrite: true

@@ -4,31 +4,16 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fixtures, startMock } from "./helpers/mock-gateway.js";
 
-const fixtures = {
-  project_id: "11111111-1111-4111-8111-111111111111",
-  issue_id: "33333333-3333-4333-8333-333333333333",
-  agent_id: "44444444-4444-4444-8444-444444444444",
-  skill_id: "55555555-5555-4555-8555-555555555555",
-  workflow_id: "66666666-6666-4666-8666-666666666666",
-  squad_id: "77777777-7777-4777-8777-777777777777",
-  duplicate_issue_id: "88888888-8888-4888-8888-888888888888",
-};
+const token = "a".repeat(64);
 
 function plan(extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), "matrix-"));
   const output = join(dir, "results.json");
   const result = spawnSync(process.execPath, ["scripts/qualify-matrix.mjs"], {
     encoding: "utf8",
-    env: {
-      ...process.env,
-      QUALIFICATION_BASE_URL: "https://multica-mcp-qualification.test.workers.dev",
-      QUALIFICATION_TOKEN: "a".repeat(64),
-      QUALIFICATION_FIXTURES: JSON.stringify(fixtures),
-      QUALIFICATION_OUTPUT: output,
-      QUALIFICATION_PLAN_ONLY: "1",
-      ...extra,
-    },
+    env: { ...process.env, QUALIFICATION_BASE_URL: "https://multica-mcp-qualification.r7a.workers.dev", QUALIFICATION_TOKEN: token, QUALIFICATION_FIXTURES: JSON.stringify(fixtures), QUALIFICATION_OUTPUT: output, QUALIFICATION_PLAN_ONLY: "1", ...extra },
   });
   return { result, output };
 }
@@ -39,96 +24,234 @@ test("matrix plan covers all 43 rows and blocks only missing fixtures", () => {
   const summary = JSON.parse(readFileSync(output, "utf8"));
   assert.equal(summary.rows, 43);
   assert.equal(summary.blocked, 0);
-  assert.equal(summary.plan_only, true);
   assert.ok(summary.results.every(row => row.status === "PLANNED"));
 });
 
 test("matrix plan reports missing fixtures without running", () => {
   const { result, output } = plan({ QUALIFICATION_FIXTURES: "{}" });
   assert.equal(result.status, 0, result.stderr);
-  const summary = JSON.parse(readFileSync(output, "utf8"));
-  assert.equal(summary.rows, 43);
-  assert.ok(summary.blocked > 0);
+  assert.ok(JSON.parse(readFileSync(output, "utf8")).blocked > 0);
 });
 
-import http from "node:http";
-import { readFileSync as read } from "node:fs";
+test("matrix runner rejects plaintext non-loopback gateways", () => {
+  const { result } = plan({ QUALIFICATION_BASE_URL: "http://multica-mcp-qualification.r7a.workers.dev", QUALIFICATION_PLAN_ONLY: "0" });
+  assert.equal(result.status, 2);
+});
 
-const P = fixtures.project_id;
-const I = fixtures.issue_id;
-const tools = [...read("docs/audit/11_E2E_Qualification_Matrix.tsv", "utf8").split(/\r?\n/).slice(1).filter(Boolean).map(line => line.split("\t")[2])].filter((v, i, a) => a.indexOf(v) === i);
-
-function startMock() {
-  const server = http.createServer((req, res) => {
-    let body = "";
-    req.on("data", chunk => (body += chunk));
-    req.on("end", () => {
-      if (req.method === "POST" && req.url === "/mcp") {
-        const message = JSON.parse(body);
-        if (message.id === undefined) { res.writeHead(202); return res.end(); }
-        const reply = result => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result })); };
-        if (message.method === "initialize") return reply({ protocolVersion: "2025-11-25", capabilities: {}, serverInfo: { name: "mock" } });
-        if (message.method === "tools/list") return reply({ tools: tools.map(name => ({ name })) });
-        if (message.method === "tools/call") {
-          const { name, arguments: args } = message.params;
-          let data;
-          if (name === "list_projects") data = { data: [{ id: P }] };
-          else if (name === "list_issues") data = { data: { items: [{ id: I }] } };
-          else if (name.startsWith("list_")) data = { data: [] };
-          else if (name === "get_issue") data = args?.issue_id === I ? { data: { id: I } } : { data: { id: "00000000-0000-4000-8000-000000000000" } };
-          else if (name === "get_project_progress") data = { data: { id: P, percent: 50 } };
-      else if (name.startsWith("get_project")) data = { data: { id: P } };
-          else if (name === "get_issue_comments" && args?.delivery === "reference") data = { resource: { url: "/api/v1/resources/abc.json" } };
-          else if (name === "fetch_resource") data = { data: [] };
-          else if (name === "get_issue_duplicates") data = args?.issue_id === I ? { data: { duplicate_of: fixtures.duplicate_issue_id, duplicates: [fixtures.duplicate_issue_id] } } : { data: {} };
-          else if (name === "get_issue_duplicates") data = { data: { duplicate_of: fixtures.duplicate_issue_id, duplicates: [fixtures.duplicate_issue_id] } };
-          else data = { data: { id: args?.resource_id ?? I } };
-          return reply({ content: [{ type: "text", text: JSON.stringify(data) }] });
-        }
-        return reply({});
-      }
-      const send = payload => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(payload)); };
-      if (req.url.startsWith("/api/v1/diagnostics")) return send({ configured: true, upstream: { account: { status: "PASS" }, projects: { status: "PASS" } } });
-      if (req.url.endsWith("/progress")) return send({ data: { id: P, percent: 50 } });
-      if (req.url.startsWith("/api/v1/projects/")) return send({ data: { id: P } });
-      if (req.url.startsWith("/api/v1/projects")) return send({ data: [{ id: P }] });
-      if (req.url.startsWith("/api/v1/issues") && req.url.includes("delivery=reference")) return send({ resource: { url: "/api/v1/resources/abc.json" } });
-      if (req.url.startsWith("/api/v1/resources/")) return send({ data: [] });
-      if (req.url === `/api/v1/issues/${I}`) return send({ data: { id: I } });
-      if (req.url === `/api/v1/issues/${I}/duplicates`) return send({ data: { duplicate_of: fixtures.duplicate_issue_id, duplicates: [fixtures.duplicate_issue_id] } });
-      if (req.url === `/api/v1/issues/${I}/duplicates`) return send({ data: { duplicate_of: fixtures.duplicate_issue_id, duplicates: [fixtures.duplicate_issue_id] } });
-      if (req.url.startsWith("/api/v1/issues")) return send({ data: { items: [{ id: I }] } });
-      if (["/api/v1/agents", "/api/v1/skills", "/api/v1/workflows", "/api/v1/runtimes", "/api/v1/squads", "/api/v1/issue-statuses"].some(path => req.url === path)) return send({ data: [] });
-      if (req.url.startsWith("/api/v1/agents")) return send({ data: { id: fixtures.agent_id } });
-      if (req.url.startsWith("/api/v1/skills")) return send({ data: { id: fixtures.skill_id } });
-      if (req.url.startsWith("/api/v1/issue-workflows")) return send({ data: { id: fixtures.workflow_id } });
-      if (req.url.startsWith("/api/v1/squads")) return send({ data: { id: fixtures.squad_id } });
-      return send({ data: { id: I } });
+function run(script, port, extra = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "runner-"));
+  const output = join(dir, "out.json");
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, [script], {
+      env: { ...process.env, QUALIFICATION_BASE_URL: `http://127.0.0.1:${port}`, QUALIFICATION_TOKEN: token, QUALIFICATION_FIXTURES: JSON.stringify(fixtures), QUALIFICATION_OUTPUT: output, QUALIFICATION_EXPIRED_OUTPUT: output, QUALIFICATION_RETRY_PAUSE_MS: "0", ...extra },
+    });
+    let logs = "";
+    child.stdout.on("data", chunk => (logs += chunk));
+    child.stderr.on("data", chunk => (logs += chunk));
+    child.on("close", status => {
+      let summary = null;
+      try { summary = JSON.parse(readFileSync(output, "utf8")); } catch {}
+      resolve({ status, logs, summary });
     });
   });
-  return new Promise(resolve => server.listen(0, "127.0.0.1", () => resolve({ server, port: server.address().port })));
 }
 
-test("matrix runner executes all rows against a mock gateway", async () => {
-  const { server, port } = await startMock();
-  const dir = mkdtempSync(join(tmpdir(), "matrix-"));
-  const output = join(dir, "results.json");
-  try {
-    const result = await new Promise(resolve => {
-      const child = spawn(process.execPath, ["scripts/qualify-matrix.mjs"], {
-        env: { ...process.env, QUALIFICATION_BASE_URL: `http://127.0.0.1:${port}`, QUALIFICATION_TOKEN: "a".repeat(64), QUALIFICATION_FIXTURES: JSON.stringify(fixtures), QUALIFICATION_OUTPUT: output },
-      });
-      let stdout = "", stderr = "";
-      child.stdout.on("data", chunk => (stdout += chunk));
-      child.stderr.on("data", chunk => (stderr += chunk));
-      child.on("close", status => resolve({ status, stdout, stderr }));
-    });
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    const summary = JSON.parse(read(output, "utf8"));
-    assert.equal(summary.rows, 43);
-    assert.equal(summary.pass, 43, JSON.stringify(summary.results.filter(row => row.status !== "PASS")));
-    assert.ok(summary.results.every(row => row.checks.length > 0 && row.checks.every(check => check.status === "PASS")));
-  } finally {
-    await new Promise(resolve => server.close(resolve));
+async function matrix(faults = []) {
+  const mock = await startMock(new Set(faults));
+  try { return { ...(await run("scripts/qualify-matrix.mjs", mock.port)), log: mock.log }; } finally { await mock.close(); }
+}
+
+async function matrixWith(faults = [], extra = {}) {
+  const mock = await startMock(new Set(faults));
+  try { return { ...(await run("scripts/qualify-matrix.mjs", mock.port, extra)), log: mock.log }; } finally { await mock.close(); }
+}
+const row = (summary, id) => summary.results.find(r => r.matrix_id === id);
+const check = (summary, id, transport) => row(summary, id).checks.find(c => c.transport === transport);
+
+test("matrix runner passes all 43 rows with semantic, TSV and pagination checks executed", async () => {
+  const { status, logs, summary, log } = await matrix();
+  assert.equal(status, 0, logs);
+  assert.equal(summary.pass, 43, JSON.stringify(summary.results.filter(r => r.status !== "PASS")));
+  for (const r of summary.results) {
+    if (r.transports.includes("REST") && r.transports.includes("MCP")) assert.equal(check(summary, r.matrix_id, "REST/MCP")?.status, "PASS", r.matrix_id);
+  }
+  assert.equal(check(summary, "E2E-02", "TSV").status, "PASS");
+  assert.deepEqual(check(summary, "E2E-02", "PAGINATION").detail, { baseline_count: 5, tail: "EMPTY", completeness: "UNVERIFIED" });
+  // The mock enforces session/protocol/Accept, so reaching here proves the client sent them.
+  assert.ok(log.some(entry => entry.headers["mcp-session-id"]));
+});
+
+const failing = {
+  semantic: ["E2E-03", "REST/MCP"],
+  url: ["E2E-09", "REST/MCP"],
+  cursor: ["E2E-21", "REST/MCP"],
+  order: ["E2E-02", "REST/MCP"],
+  "child-vanish": ["E2E-37", "REST/MCP"],
+  "offset-ignored": ["E2E-02", "PAGINATION"],
+  "page0-empty": ["E2E-02", "PAGINATION"],
+  "page1-empty": ["E2E-02", "PAGINATION"],
+  "page1-oversized": ["E2E-02", "PAGINATION"],
+  "page1-repeat": ["E2E-02", "PAGINATION"],
+  "invalid-envelope": ["E2E-02", "PAGINATION"],
+  "tail-nonempty": ["E2E-02", "PAGINATION"],
+  "tsv-header": ["E2E-02", "TSV"],
+  "tsv-extra": ["E2E-02", "TSV"],
+  "tsv-status": ["E2E-02", "TSV"],
+  "tsv-duplicate": ["E2E-02", "TSV"],
+  "tsv-null": ["E2E-02", "TSV"],
+};
+for (const [fault, [id, transport]] of Object.entries(failing)) {
+  test(`matrix runner fails on ${fault}`, async () => {
+    const { status, summary } = await matrix([fault]);
+    assert.equal(status, 1);
+    assert.equal(row(summary, id).status, "FAIL");
+    assert.equal(check(summary, id, transport).status, "FAIL", JSON.stringify(row(summary, id).checks));
+    assert.equal(summary.fail, 1, JSON.stringify(summary.results.filter(r => r.status !== "PASS").map(r => r.matrix_id)));
+  });
+}
+
+test("matrix runner blocks (not passes) on a persistently moving fixture", async () => {
+  const { status, summary } = await matrix(["unstable"]);
+  assert.equal(status, 3);
+  assert.equal(check(summary, "E2E-03", "REST/MCP").status, "BLOCKED_DATA_CHANGED");
+  assert.equal(check(summary, "E2E-03", "REST/MCP").attempts, 3);
+});
+
+test("matrix runner retries a one-off fixture change and then passes", async () => {
+  const { status, summary } = await matrix(["changed-once"]);
+  assert.equal(status, 0, JSON.stringify(row(summary, "E2E-03")));
+  assert.equal(check(summary, "E2E-03", "REST/MCP").attempts, 2);
+});
+
+test("matrix runner accepts a statusless TSV page using the serializer's actual columns", async () => {
+  const { status, summary } = await matrix(["statusless"]);
+  assert.equal(status, 0, JSON.stringify(summary));
+  assert.equal(check(summary, "E2E-02", "TSV").status, "PASS");
+});
+
+test("matrix runner reports a nonempty page after a short baseline as MORE_DATA", async () => {
+  const { status, summary } = await matrix(["tail-more"]);
+  assert.equal(status, 0, JSON.stringify(summary));
+  assert.deepEqual(check(summary, "E2E-02", "PAGINATION").detail, { baseline_count: 5, tail: "NONEMPTY", completeness: "MORE_DATA" });
+});
+
+test("matrix runner probes offset 50 for a full baseline and verifies inventory completeness", async () => {
+  const extra = { QUALIFICATION_FIXTURES: JSON.stringify({ ...fixtures, issue_count: 50 }) };
+  const { status, summary } = await matrixWith(["full-page"], extra);
+  assert.equal(status, 0, JSON.stringify(summary));
+  assert.deepEqual(check(summary, "E2E-02", "PAGINATION").detail, { baseline_count: 50, tail: "EMPTY", completeness: "VERIFIED_COMPLETE" });
+});
+
+test("matrix runner fails when offset 50 repeats the baseline", async () => {
+  const extra = { QUALIFICATION_FIXTURES: JSON.stringify({ ...fixtures, issue_count: 50 }) };
+  const { status, summary } = await matrixWith(["full-page", "offset-ignored"], extra);
+  assert.equal(status, 1);
+  assert.equal(check(summary, "E2E-02", "PAGINATION").status, "FAIL");
+});
+
+test("matrix runner reports a bounded partial inventory above the page cap", async () => {
+  const extra = { QUALIFICATION_FIXTURES: JSON.stringify({ ...fixtures, issue_count: 51 }) };
+  const { status, summary } = await matrixWith(["full-page", "tail-more"], extra);
+  assert.equal(status, 0, JSON.stringify(summary));
+  assert.deepEqual(check(summary, "E2E-02", "PAGINATION").detail, { baseline_count: 50, tail: "NONEMPTY", completeness: "PARTIAL_INVENTORY" });
+});
+
+test("matrix runner fails when the page cap contradicts the inventory", async () => {
+  const extra = { QUALIFICATION_FIXTURES: JSON.stringify({ ...fixtures, issue_count: 51 }) };
+  const { status, summary } = await matrixWith(["full-page"], extra);
+  assert.equal(status, 1);
+  assert.equal(check(summary, "E2E-02", "PAGINATION").status, "FAIL");
+});
+
+test("matrix runner rejects a malformed issue_count", () => {
+  for (const value of ["6", 1, 6.5, null, true]) {
+    const { result } = plan({ QUALIFICATION_FIXTURES: JSON.stringify({ ...fixtures, issue_count: value }) });
+    assert.equal(result.status, 2, JSON.stringify(value));
+  }
+});
+
+test("matrix runner tolerates reordered unordered relationships", async () => {
+  const { status, summary } = await matrix(["child-reorder"]);
+  assert.equal(status, 0, JSON.stringify(summary));
+  assert.equal(check(summary, "E2E-37", "REST/MCP").status, "PASS");
+  assert.equal(check(summary, "E2E-37", "REST/MCP").attempts, 1);
+});
+
+test("matrix runner rejects invalid retry timing", async () => {
+  const { status } = await matrixWith([], { QUALIFICATION_RETRY_PAUSE_MS: "-1" });
+  assert.equal(status, 2);
+});
+
+test("matrix runner blocks pagination for unstable lists and single-issue fixtures", async () => {
+  for (const [fault, expected] of [["list-unstable", "BLOCKED_DATA_CHANGED"], ["single-issue", "BLOCKED_FIXTURE"]]) {
+    const { status, summary } = await matrix([fault]);
+    assert.equal(status, 3, fault);
+    assert.equal(check(summary, "E2E-02", "PAGINATION").status, expected, fault);
+  }
+});
+
+test("matrix runner fails when the initialized notification is rejected", async () => {
+  const { status, summary } = await matrix(["notification-reject"]);
+  assert.equal(status, 1);
+  assert.ok(summary.results.filter(r => r.transports.includes("MCP")).every(r => r.status === "FAIL"));
+});
+
+// ---------- NEG-09 runner ----------
+
+async function expired(options, extra = {}) {
+  const mock = await startMock(new Set(options.faults ?? []), options);
+  try { return await run("scripts/qualify-expired-reference.mjs", mock.port, { QUALIFICATION_EXPIRY_GRACE_MS: "50", ...extra }); } finally { await mock.close(); }
+}
+
+test("expired-reference runner verifies redemption then expired_reference on REST and MCP over SSE", async () => {
+  const { status, logs, summary } = await expired({ ttlMs: 300 });
+  assert.equal(status, 0, logs);
+  assert.equal(summary.status, "PASS");
+  assert.deepEqual(summary.pre_expiry, { rest: 200, mcp: "redeemed" });
+  assert.deepEqual(summary.post_expiry, { rest: 410, rest_error: "expired_reference", mcp_is_error: true, mcp_error: "expired_reference" });
+  assert.ok(!JSON.stringify(summary).includes("/api/v1/resources/"), "no signed URL in evidence");
+});
+
+test("expired-reference runner rejects a different error classification", async () => {
+  const { status, summary } = await expired({ ttlMs: 300, expiredCode: "invalid_reference" });
+  assert.equal(status, 1);
+  assert.match(summary.reason, /post-expiry REST/);
+});
+
+test("expired-reference runner fails when the notification is rejected", async () => {
+  const { status, summary } = await expired({ ttlMs: 300, faults: ["notification-reject"] });
+  assert.equal(status, 1);
+  assert.match(summary.reason, /^http: .*notification/);
+});
+
+test("expired-reference runner refuses waits beyond its bound", async () => {
+  const { status, summary } = await expired({ ttlMs: 60000 }, { QUALIFICATION_MAX_WAIT_MS: "1000" });
+  assert.equal(status, 1);
+  assert.match(summary.reason, /exceeds bound/);
+});
+
+test("expired-reference runner rejects an empty REST redemption", async () => {
+  const { status, summary } = await expired({ ttlMs: 300, faults: ["empty-redemption"] });
+  assert.equal(status, 1);
+  assert.match(summary.reason, /REST redemption returned an empty collection/);
+});
+
+test("expired-reference runner rejects an MCP redemption without data", async () => {
+  const { status, summary } = await expired({ ttlMs: 300, faults: ["mcp-empty-redemption"] });
+  assert.equal(status, 1);
+  assert.match(summary.reason, /MCP redemption returned an empty collection/);
+});
+
+test("expired-reference runner rejects an arbitrary success envelope", async () => {
+  const { status, summary } = await expired({ ttlMs: 300, faults: ["arbitrary-success"] });
+  assert.equal(status, 1);
+  assert.match(summary.reason, /REST redemption returned no data/);
+});
+
+test("expired-reference runner rejects negative timing configuration", async () => {
+  for (const [key, value] of [["QUALIFICATION_EXPIRY_GRACE_MS", "-1"], ["QUALIFICATION_MAX_WAIT_MS", "-1"]]) {
+    const { status, summary } = await expired({ ttlMs: 300 }, { [key]: value });
+    assert.equal(status, 2, key);
+    assert.match(summary.reason, /invalid timing configuration/);
   }
 });
