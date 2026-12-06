@@ -14,7 +14,7 @@ Enforce, deterministically and without an LLM in the loop:
 
 - Script: `scripts/governance-check.mjs` (`branch-route`, `review-closure`); any other mode fails closed.
 - Workflow: `.github/workflows/governance.yml`, triggered by `pull_request` (and review/thread events). GitHub blocks `pull_request_target` in public repositories by default since 2026-12-02, so this gate is advisory: it checks out the script from the trusted base SHA, but a same-repository PR can edit the workflow definition. Repository workflow permissions must stay read-only.
-- Trusted code: the workflow and the script come from the base revision (`github.event.pull_request.base.sha`), not from the PR head, so a PR author cannot rewrite the gate or its evidence path.
+- Trusted code: only the script comes from the base revision (`github.event.pull_request.base.sha`). The workflow definition itself is PR-controlled under `pull_request`; a same-repository PR can change the steps. The gate is advisory, not a security boundary.
 - Permissions: `contents: read`, `pull-requests: read`, `statuses: read`, `checks: read`. No secrets, no write scopes. Fork PRs therefore cannot obtain credentials or write access.
 - Data sources: REST pull request, paginated REST commit statuses, paginated GraphQL review threads.
 - Devin status must be `success` and its `target_url` must point at this PR on `app.devin.ai`. GitHub does not expose the status publisher in this API response, so this is an anti-confusion check, not cryptographic publisher authentication; the repository has no other status-writing app in normal operation.

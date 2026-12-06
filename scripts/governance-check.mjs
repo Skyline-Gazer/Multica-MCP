@@ -80,6 +80,7 @@ if (mode === "review-closure") {
     if (!latest || latest.state !== "success") fail(`Devin Review changed to ${latest?.state ?? "absent"} while checks were running`);
     const latestThreads = readUnresolved(owner, name);
     if (latestThreads.length) fail(`${latestThreads.length} review thread(s) opened while checks were running`);
+    if (pull().head.sha !== eventSha) fail("PR head advanced after final checks");
   }
 }
 

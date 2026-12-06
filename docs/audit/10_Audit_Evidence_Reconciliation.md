@@ -58,8 +58,8 @@ Strict `ALIGNED_VERIFIED` remains **0**. `PARTIAL` is not counted as strict alig
 | CI MCP tool-registration among implemented operation-backed capability rows | 44/44 = 100% | 44 capability rows map to 41 registered operation tools; excludes diagnostics |
 | CI MCP tool-registration among all applicable capability rows | 44/71 = 62.0% | all applicable rows; excludes diagnostics from numerator |
 | CI diagnostics route evidence | 1/1 | AUTH-03; REST probe, not an MCP tool |
-| Behavior-specific mock coverage | 26/43 = 60.5% | E2E matrix rows marked `MOCK_COVERED` |
-| Tool-registration-only rows | 17/43 = 39.5% | E2E matrix rows marked `TOOL_REGISTERED_ONLY` |
+| Rows with a referenced test file | 25/43 = 58.1% | E2E rows marked `MOCK_COVERED`; this is not per-row behavior proof |
+| Tool-registration-only rows | 18/43 = 41.9% | E2E matrix rows marked `TOOL_REGISTERED_ONLY` |
 | Live-verified rows | 0/43 = 0% | E2E matrix rows |
 
 `PASS_ON_DEV` records CI evidence for the operation-backed capability or diagnostic probe; it does **not** mean the upstream response shape or permission model is verified. These are capability rows, not distinct tools. The 42 MCP tools include `fetch_resource`, which is gateway-specific.

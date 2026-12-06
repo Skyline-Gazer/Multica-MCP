@@ -130,21 +130,44 @@ function arrayFrom(value) {
 
 function idsOf(records, label) {
   if (records.length && records.some(record => !record?.id)) throw new SmokeFailure(`${label} returned records without ids`);
-  return new Set(records.map(record => record?.id).filter(Boolean));
+  const ids = records.map(record => record?.id?.toLowerCase()).filter(Boolean);
+  if (new Set(ids).size !== ids.length) throw new SmokeFailure(`${label} returned duplicate ids`);
+  return new Set(ids);
 }
 
 function sameSet(left, right) {
   return left.size === right.size && [...left].every(value => right.has(value));
 }
 
-function validateTsv(text, requireRows) {
-  const lines = text.trim().split(/\r?\n/).filter(line => !line.startsWith("#"));
+function validateTsv(text, expectedIdentifiers) {
+  const lines = text.replace(/(?:\r?\n)+$/, "").split(/\r?\n/).filter(line => !line.startsWith("#"));
   const header = lines[0]?.split("\t") ?? [];
-  if (!header.includes("identifier") || !header.includes("status")) throw new SmokeFailure("TSV issue projection missing requested columns");
-  if (requireRows && lines.length < 2) throw new SmokeFailure("TSV issue projection has no data rows");
-  if (lines.slice(1).some(line => line.split("\t").length !== header.length)) throw new SmokeFailure("TSV issue projection has inconsistent columns");
+  if (header.join("\t") !== "identifier\tstatus") throw new SmokeFailure("TSV issue projection does not match requested columns");
+  const data = lines.slice(1).map(line => line.split("\t"));
+  if (data.some(cells => cells.length !== 2)) throw new SmokeFailure("TSV issue projection has inconsistent columns");
   const identifier = header.indexOf("identifier");
-  if (lines.slice(1).some(line => { const value = line.split("\t")[identifier]?.trim(); return !value || value === "\\M" || value === "\\N"; })) throw new SmokeFailure("TSV issue projection has a missing identifier");
+  if (data.some(cells => { const value = cells[identifier]?.trim(); return !value || value === "\\M" || value === "\\N"; })) throw new SmokeFailure("TSV issue projection has a missing identifier");
+  if (expectedIdentifiers.size) {
+    if (data.length !== expectedIdentifiers.size) throw new SmokeFailure("TSV issue projection row count differs from REST");
+    const ids = data.map(cells => cells[identifier]);
+    if (new Set(ids).size !== ids.length || ids.some(id => !expectedIdentifiers.has(id))) throw new SmokeFailure("TSV issue projection identifiers differ from REST");
+  }
+}
+
+async function readPair(restPath, tool, args, label) {
+  const rest = arrayFrom(await restJson(restPath));
+  if (!rest) throw new SmokeFailure(`REST ${label} returned an unexpected shape`);
+  const mcp = arrayFrom(parseToolJson(await callTool(tool, args), tool));
+  if (!mcp) throw new SmokeFailure(`MCP ${tool} returned an unexpected shape`);
+  return { rest, mcp, restIds: idsOf(rest, `REST ${label}`), mcpIds: idsOf(mcp, `MCP ${label}`) };
+}
+
+async function requireParity(restPath, tool, args, label) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const pair = await readPair(restPath, tool, args, label);
+    if (sameSet(pair.restIds, pair.mcpIds)) return pair;
+  }
+  throw new SmokeFailure(`REST and MCP ${label} lists differ after retry`);
 }
 
 async function run() {
@@ -170,25 +193,18 @@ async function run() {
     if (!names.has(requiredTool)) throw new SmokeFailure(`MCP tools/list missing ${requiredTool}`);
   }
 
-  const restProjects = arrayFrom(await restJson("/api/v1/projects"));
-  if (!restProjects) throw new SmokeFailure("REST projects returned an unexpected shape");
-  const mcpProjects = arrayFrom(parseToolJson(await callTool("list_projects", { view: "compact", format: "json" }), "list_projects"));
-  if (!mcpProjects) throw new SmokeFailure("MCP list_projects returned an unexpected shape");
-  const restProjectIds = idsOf(restProjects, "REST projects");
-  const mcpProjectIds = idsOf(mcpProjects, "MCP programs");
-  if (!sameSet(restProjectIds, mcpProjectIds)) throw new SmokeFailure("REST and MCP project lists differ");
+  const projects = await requireParity("/api/v1/projects", "list_projects", { view: "compact", format: "json" }, "projects");
+  const restProjectIds = projects.restIds;
   if (restProjectIds.size === 0) throw new FixtureRequired("no project available");
 
-  const restIssues = arrayFrom(await restJson("/api/v1/issues?view=compact&format=json&limit=5"));
-  if (!restIssues) throw new SmokeFailure("REST issues returned an unexpected shape");
-  const mcpIssues = arrayFrom(parseToolJson(await callTool("list_issues", { view: "compact", format: "json", limit: 5 }), "list_issues"));
-  if (!mcpIssues) throw new SmokeFailure("MCP list_issues returned an unexpected shape");
-  const restIssueIds = idsOf(restIssues, "REST issues");
-  const mcpIssueIds = idsOf(mcpIssues, "MCP issues");
-  if (!sameSet(restIssueIds, mcpIssueIds)) throw new SmokeFailure("REST and MCP issue lists differ");
+  const issues = await requireParity("/api/v1/issues?view=compact&format=json&limit=5", "list_issues", { view: "compact", format: "json", limit: 5 }, "issues");
+  const restIssueIds = issues.restIds;
+  const mcpIssueIds = issues.mcpIds;
+  const restIssueIdentifiers = new Set(issues.rest.map(issue => issue?.identifier).filter(Boolean));
+  if (restIssueIdentifiers.size !== issues.rest.length) throw new SmokeFailure("REST issues are missing identifiers");
 
-  const tsv = await callTool("list_issues", { view: "compact", format: "tsv", fields: "identifier,status" });
-  if (restIssueIds.size) validateTsv(tsv, true);
+  const tsv = await callTool("list_issues", { view: "compact", format: "tsv", fields: "identifier,status", limit: 5 });
+  if (restIssueIds.size) validateTsv(tsv, restIssueIdentifiers);
 
   const issueId = [...restIssueIds][0] ?? [...mcpIssueIds][0];
   if (!issueId) throw new FixtureRequired("no issue available for issue-scoped tools");
