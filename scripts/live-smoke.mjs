@@ -141,6 +141,7 @@ function sameSet(left, right) {
 
 function validateTsv(text, expectedIdentifiers) {
   const lines = text.replace(/(?:\r?\n)+$/, "").split(/\r?\n/).filter(line => !line.startsWith("#"));
+  if (!expectedIdentifiers.size && lines.length === 0) return;
   const header = lines[0]?.split("\t") ?? [];
   if (header.join("\t") !== "identifier\tstatus") throw new SmokeFailure("TSV issue projection does not match requested columns");
   const data = lines.slice(1).map(line => line.split("\t"));
@@ -148,10 +149,11 @@ function validateTsv(text, expectedIdentifiers) {
   const identifier = header.indexOf("identifier");
   if (data.some(cells => { const value = cells[identifier]?.trim(); return !value || value === "\\M" || value === "\\N"; })) throw new SmokeFailure("TSV issue projection has a missing identifier");
   if (expectedIdentifiers.size) {
+    if (data.length === 0) throw new SmokeFailure("TSV issue projection has no data rows");
     if (data.length !== expectedIdentifiers.size) throw new SmokeFailure("TSV issue projection row count differs from REST");
     const ids = data.map(cells => cells[identifier]);
     if (new Set(ids).size !== ids.length || ids.some(id => !expectedIdentifiers.has(id))) throw new SmokeFailure("TSV issue projection identifiers differ from REST");
-  }
+  } else if (data.length > 0) throw new SmokeFailure("REST/MCP sample is empty but TSV returned issues");
 }
 
 async function readPair(restPath, tool, args, label) {
@@ -168,6 +170,27 @@ async function requireParity(restPath, tool, args, label) {
     if (sameSet(pair.restIds, pair.mcpIds)) return pair;
   }
   throw new SmokeFailure(`REST and MCP ${label} lists differ after retry`);
+}
+
+async function requireIssues() {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const issues = await requireParity("/api/v1/issues?view=compact&format=json&limit=5", "list_issues", { view: "compact", format: "json", limit: 5 }, "issues");
+    const identifiers = new Set(issues.rest.map(issue => issue?.identifier).filter(Boolean));
+    if (identifiers.size !== issues.rest.length) throw new SmokeFailure("REST issues are missing identifiers");
+    const tsv = await callTool("list_issues", { view: "compact", format: "tsv", fields: "identifier,status", limit: 5 });
+    try {
+      if (issues.restIds.size) validateTsv(tsv, identifiers);
+      else {
+        validateTsv(tsv, new Set());
+        if (tsv.replace(/(?:\r?\n)+$/, "").split(/\r?\n/).filter(line => line && !line.startsWith("#")).length > 1) {
+          throw new SmokeFailure("REST/MCP sample is empty but TSV returned issues");
+        }
+      }
+      return issues;
+    } catch (error) {
+      if (attempt === 2) throw error;
+    }
+  }
 }
 
 async function run() {
@@ -197,14 +220,9 @@ async function run() {
   const restProjectIds = projects.restIds;
   if (restProjectIds.size === 0) throw new FixtureRequired("no project available");
 
-  const issues = await requireParity("/api/v1/issues?view=compact&format=json&limit=5", "list_issues", { view: "compact", format: "json", limit: 5 }, "issues");
+  const issues = await requireIssues();
   const restIssueIds = issues.restIds;
   const mcpIssueIds = issues.mcpIds;
-  const restIssueIdentifiers = new Set(issues.rest.map(issue => issue?.identifier).filter(Boolean));
-  if (restIssueIdentifiers.size !== issues.rest.length) throw new SmokeFailure("REST issues are missing identifiers");
-
-  const tsv = await callTool("list_issues", { view: "compact", format: "tsv", fields: "identifier,status", limit: 5 });
-  if (restIssueIds.size) validateTsv(tsv, restIssueIdentifiers);
 
   const issueId = [...restIssueIds][0] ?? [...mcpIssueIds][0];
   if (!issueId) throw new FixtureRequired("no issue available for issue-scoped tools");

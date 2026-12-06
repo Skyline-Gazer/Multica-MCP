@@ -23,7 +23,7 @@ function startGateway(mode) {
     }
     if (req.method === "GET" && req.url.startsWith("/api/v1/projects")) return send(200, { data: [{ id: P }] });
     if (req.method === "GET" && req.url.startsWith("/api/v1/issues")) {
-      const items = mode === "empty" ? [] : mode === "malformed" ? [{ identifier: "ABC-1" }] : [{ id: I, identifier: "ABC-1" }];
+      const items = (mode === "empty" || mode === "emptyJsonTsvRows") ? [] : mode === "malformed" ? [{ identifier: "ABC-1" }] : [{ id: I, identifier: "ABC-1" }];
       return send(200, { data: { items } });
     }
     if (req.method === "POST" && req.url === "/mcp") {
@@ -57,13 +57,15 @@ function startGateway(mode) {
             if (name === "list_issues") {
               if (args?.format === "tsv") {
                 if (mode === "badTsv") return "metadata\tvalue\n";
+                if (mode === "empty") return "identifier\tstatus\n";
+                if (mode === "emptyJsonTsvRows") return "identifier\tstatus\nABC-1\topen\n";
                 if (mode === "tsvEmpty") return "identifier\tstatus\n";
                 if (mode === "tsvBlank") return "identifier\tstatus\n\topen\n";
                 if (mode === "tsvMissingId") return "identifier\tstatus\n\\M\topen\n";
                 return "identifier\tstatus\nABC-1\topen\n";
               }
               const item = mode === "mismatch" ? { id: "44444444-4444-4444-8444-444444444444" } : { id: I, identifier: "ABC-1" };
-              return JSON.stringify({ data: { items: mode === "empty" ? [] : [item] } });
+              return JSON.stringify({ data: { items: (mode === "empty" || mode === "emptyJsonTsvRows") ? [] : [item] } });
             }
             if (name === "get_issue") return JSON.stringify({ data: { id: I } });
             if (name === "get_issue_comments") return args?.delivery === "reference" ? JSON.stringify({ resource: { url: "/api/v1/resources/abc.json" } }) : JSON.stringify({ data: [] });
@@ -128,7 +130,7 @@ test("live smoke fails on tool-level errors, invalid JSON and redirects", async 
 });
 
 test("live smoke fails on inconsistent lists, malformed records, broken TSV and non-JSON reference", async () => {
-  for (const [mode, pattern] of [["mismatch", /lists differ/], ["malformed", /without ids/], ["badTsv", /does not match requested columns/], ["tsvEmpty", /row count differs/], ["tsvBlank", /missing identifier/], ["tsvMissingId", /missing identifier/], ["refText", /invalid JSON/], ["notify200", /expected HTTP 202/]]) {
+  for (const [mode, pattern] of [["mismatch", /lists differ/], ["malformed", /without ids/], ["badTsv", /does not match requested columns/], ["tsvEmpty", /no data rows/], ["emptyJsonTsvRows", /sample is empty but TSV returned issues/], ["tsvBlank", /missing identifier/], ["tsvMissingId", /missing identifier/], ["refText", /invalid JSON/], ["notify200", /expected HTTP 202/]]) {
     await withGateway(mode, async url => {
       const result = await runScript({ ...baseEnv, GATEWAY_URL: url });
       assert.equal(result.code, 1, result.stderr);
