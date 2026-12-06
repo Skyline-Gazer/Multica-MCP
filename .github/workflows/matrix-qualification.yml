@@ -35,6 +35,11 @@ jobs:
             echo "::error::MATRIX_BLOCKED missing GATEWAY_URL or MCP_ACCESS_TOKEN"
             exit 1
           fi
+          case "$GATEWAY_URL" in
+            *multica-mcp.r7a.workers.dev*) echo "::error::MATRIX_BLOCKED refusing the production hostname"; exit 1 ;;
+            *qualification*) ;;
+            *) echo "::error::MATRIX_BLOCKED GATEWAY_URL must be an isolated qualification hostname"; exit 1 ;;
+          esac
   qualify:
     needs: preflight
     runs-on: ubuntu-latest

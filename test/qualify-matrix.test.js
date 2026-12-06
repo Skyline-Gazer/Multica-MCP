@@ -89,6 +89,7 @@ function startMock() {
       if (req.url.startsWith("/api/v1/projects")) return send({ data: [{ id: P }] });
       if (req.url.startsWith("/api/v1/issues") && req.url.includes("delivery=reference")) return send({ resource: { url: "/api/v1/resources/abc.json" } });
       if (req.url.startsWith("/api/v1/resources/")) return send({ data: [] });
+      if (req.url === `/api/v1/issues/${I}`) return send({ data: { id: I } });
       if (req.url.startsWith("/api/v1/issues")) return send({ data: { items: [{ id: I }] } });
       if (["/api/v1/agents", "/api/v1/skills", "/api/v1/workflows", "/api/v1/runtimes", "/api/v1/squads", "/api/v1/issue-statuses"].some(path => req.url === path)) return send({ data: [] });
       if (req.url.startsWith("/api/v1/agents") || req.url.startsWith("/api/v1/skills") || req.url.startsWith("/api/v1/issue-workflows") || req.url.startsWith("/api/v1/squads")) return send({ data: { id: req.url.split("/")[3] } });

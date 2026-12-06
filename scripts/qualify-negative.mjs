@@ -13,6 +13,8 @@ const fixtures = (() => {
 const output = process.env.QUALIFICATION_NEGATIVE_OUTPUT ?? "qualification-negative.json";
 const timeout = Number(process.env.QUALIFICATION_TIMEOUT_MS ?? 15000);
 if (!base || !token) { console.error("NEGATIVE_BLOCKED missing QUALIFICATION_BASE_URL or QUALIFICATION_TOKEN"); process.exit(EXIT.CONFIG); }
+const parsedBase = new URL(base);
+if (parsedBase.protocol !== "https:" && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(parsedBase.href)) { console.error("NEGATIVE_BLOCKED gateway must be HTTPS (HTTP only for localhost)"); process.exit(EXIT.CONFIG); }
 
 async function request(path, options = {}) {
   const response = await fetch(new URL(path, base), {
@@ -37,7 +39,11 @@ const cases = [
     if (comments.status !== 200) return false;
     const url = JSON.parse(comments.text)?.resource?.url;
     if (typeof url !== "string") return false;
-    const tampered = url.slice(0, -1) + (url.endsWith("A") ? "B" : "A");
+    const segments = url.split(".");
+    if (segments.length < 3) return false;
+    const signature = segments[segments.length - 2];
+    segments[segments.length - 2] = signature.slice(0, -1) + (signature.endsWith("A") ? "B" : "A");
+    const tampered = segments.join(".");
     return (await request(tampered, { headers: { Authorization: `Bearer ${token}` } })).status === 400;
   } },
   { id: "NEG-09", name: "expired reference", status: "BLOCKED", reason: "requires waiting for TTL" },

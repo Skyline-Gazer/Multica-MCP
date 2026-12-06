@@ -22,6 +22,10 @@ try {
   console.error("QUALIFICATION_BLOCKED invalid QUALIFICATION_BASE_URL");
   process.exit(EXIT.CONFIG);
 }
+if (baseUrl.protocol !== "https:" && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(baseUrl.href)) {
+  console.error("QUALIFICATION_BLOCKED gateway must be HTTPS (HTTP only for localhost)");
+  process.exit(EXIT.CONFIG);
+}
 if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
   console.error("QUALIFICATION_BLOCKED invalid QUALIFICATION_TIMEOUT_MS");
   process.exit(EXIT.CONFIG);
@@ -150,11 +154,22 @@ function arrayFrom(value) {
 function assertResult(tool, body, fixture) {
   if (body === null || typeof body !== "object") throw new Error("response is not an object");
   if (tool === "list_projects" || tool === "list_issues" || tool.startsWith("list_")) {
-    if (!arrayFrom(body)) throw new Error("list response has no records");
+    const records = arrayFrom(body);
+    if (!records) throw new Error("list response has no records");
+    if (tool === "list_projects" && fixture.project_id && !records.some(record => record?.id?.toLowerCase() === fixture.project_id.toLowerCase())) throw new Error("project list does not contain fixture");
+    if (tool === "list_issues" && fixture.issue_id && records.length && !records.some(record => record?.id?.toLowerCase() === fixture.issue_id.toLowerCase())) throw new Error("issue list does not contain fixture");
     return;
   }
-  if (tool === "get_issue" && fixture.issue_id && body?.data?.id && body.data.id.toLowerCase() !== fixture.issue_id.toLowerCase()) throw new Error("issue id mismatch");
-  if (tool === "get_project" && fixture.project_id && body?.data?.id && body.data.id.toLowerCase() !== fixture.project_id.toLowerCase()) throw new Error("project id mismatch");
+  if (tool === "get_issue") {
+    if (!fixture.issue_id || body?.data?.id?.toLowerCase() !== fixture.issue_id.toLowerCase()) throw new Error("issue id mismatch or missing");
+    return;
+  }
+  if (tool === "get_project") {
+    if (!fixture.project_id || body?.data?.id?.toLowerCase() !== fixture.project_id.toLowerCase()) throw new Error("project id mismatch or missing");
+    return;
+  }
+  if (tool === "diagnostics") return;
+  if (!body?.data || typeof body.data !== "object") throw new Error("response has no data object");
 }
 
 async function executeRest(row, fixture) {
