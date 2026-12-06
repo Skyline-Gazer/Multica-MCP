@@ -36,9 +36,8 @@ jobs:
             exit 1
           fi
           case "$GATEWAY_URL" in
-            *multica-mcp.r7a.workers.dev*) echo "::error::MATRIX_BLOCKED refusing the production hostname"; exit 1 ;;
-            *qualification*) ;;
-            *) echo "::error::MATRIX_BLOCKED GATEWAY_URL must be an isolated qualification hostname"; exit 1 ;;
+            https://multica-mcp-qualification.*.workers.dev*) ;;
+            *) echo "::error::MATRIX_BLOCKED GATEWAY_URL must be the isolated qualification Worker"; exit 1 ;;
           esac
   qualify:
     needs: preflight
