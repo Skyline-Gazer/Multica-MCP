@@ -17,7 +17,8 @@
     "test:matrix": "node scripts/qualify-matrix.mjs",
     "test:negative": "node scripts/qualify-negative.mjs",
     "test:controlled": "node scripts/qualify-controlled.mjs",
-    "test:expired": "node scripts/qualify-expired-reference.mjs"
+    "test:expired": "node scripts/qualify-expired-reference.mjs",
+    "test:aggregate": "node scripts/qualify-aggregate.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.3.1",
