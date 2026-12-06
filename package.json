@@ -13,7 +13,9 @@
     "deploy": "wrangler deploy",
     "test:runtime": "node scripts/runtime-check.mjs",
     "test:mcp-runtime": "node scripts/mcp-runtime-check.mjs",
-    "test:live": "node scripts/live-smoke.mjs"
+    "test:live": "node scripts/live-smoke.mjs",
+    "test:matrix": "node scripts/qualify-matrix.mjs",
+    "test:negative": "node scripts/qualify-negative.mjs"
   },
   "dependencies": {
     "agents": "0.31.0",

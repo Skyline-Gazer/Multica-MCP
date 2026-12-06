@@ -1,0 +1,80 @@
+name: Matrix Qualification
+# Manual, isolated qualification. It never targets production.
+on:
+  workflow_dispatch:
+    inputs:
+      fixtures_json:
+        description: "JSON fixture IDs (project_id, issue_id, second_*, agent_id, skill_id, workflow_id, squad_id)"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: matrix-qualification-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trusted ref only
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/main|refs/heads/dev) ;;
+            *) echo "::error::MATRIX_BLOCKED only main or dev branches may run"; exit 1 ;;
+          esac
+  preflight:
+    needs: guard
+    runs-on: ubuntu-latest
+    environment: live-qualification
+    steps:
+      - env:
+          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          MCP_ACCESS_TOKEN: ${{ secrets.MCP_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$GATEWAY_URL" ] || [ -z "$MCP_ACCESS_TOKEN" ]; then
+            echo "::error::MATRIX_BLOCKED missing GATEWAY_URL or MCP_ACCESS_TOKEN"
+            exit 1
+          fi
+          case "$GATEWAY_URL" in
+            https://multica-mcp-qualification.*.workers.dev*) ;;
+            *) echo "::error::MATRIX_BLOCKED GATEWAY_URL must be the isolated qualification Worker"; exit 1 ;;
+          esac
+  qualify:
+    needs: preflight
+    runs-on: ubuntu-latest
+    environment: live-qualification
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci --no-audit --no-fund
+      - name: Positive matrix
+        id: matrix
+        continue-on-error: true
+        env:
+          QUALIFICATION_BASE_URL: ${{ secrets.GATEWAY_URL }}
+          QUALIFICATION_TOKEN: ${{ secrets.MCP_ACCESS_TOKEN }}
+          QUALIFICATION_FIXTURES: ${{ inputs.fixtures_json }}
+          QUALIFICATION_OUTPUT: qualification-results.json
+        run: npm run test:matrix
+      - name: Controlled negative
+        id: negative
+        continue-on-error: true
+        env:
+          QUALIFICATION_BASE_URL: ${{ secrets.GATEWAY_URL }}
+          QUALIFICATION_TOKEN: ${{ secrets.MCP_ACCESS_TOKEN }}
+          QUALIFICATION_FIXTURES: ${{ inputs.fixtures_json }}
+          QUALIFICATION_NEGATIVE_OUTPUT: qualification-negative.json
+        run: npm run test:negative
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualification-evidence
+          path: |
+            qualification-results.json
+            qualification-negative.json
+          if-no-files-found: warn
+      - name: Propagate result
+        if: steps.matrix.outcome != 'success' || steps.negative.outcome != 'success'
+        run: exit 1
