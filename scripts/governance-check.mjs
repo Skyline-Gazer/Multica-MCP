@@ -30,6 +30,21 @@ if (base === "main" && (headRepo !== repo || headRef !== "dev")) {
   fail(`main only accepts this repository's dev branch (head=${headRepo}:${headRef})`);
 }
 
+function readUnresolved(owner, name) {
+  let cursor = null;
+  let unresolved = [];
+  do {
+    const after = cursor ? `,after:"${cursor}"` : "";
+    const data = graphql(
+      `query{repository(owner:"${owner}",name:"${name}"){pullRequest(number:${pr}){` +
+        `reviewThreads(first:100${after}){pageInfo{hasNextPage endCursor} nodes{isResolved path line}}}}}`
+    ).data.repository.pullRequest.reviewThreads;
+    unresolved = unresolved.concat(data.nodes.filter(thread => !thread.isResolved));
+    cursor = data.pageInfo.hasNextPage ? data.pageInfo.endCursor : null;
+  } while (cursor);
+  return unresolved;
+}
+
 if (mode === "review-closure") {
   if (!pr) {
     fail("PR number is required");
@@ -41,17 +56,7 @@ if (mode === "review-closure") {
       fail(`review evidence is stale: event ${eventSha?.slice(0, 8)} != current ${current.head.sha.slice(0, 8)}`);
     }
 
-    let cursor = null;
-    let unresolved = [];
-    do {
-      const after = cursor ? `,after:"${cursor}"` : "";
-      const data = graphql(
-        `query{repository(owner:"${owner}",name:"${name}"){pullRequest(number:${pr}){` +
-          `reviewThreads(first:100${after}){pageInfo{hasNextPage endCursor} nodes{isResolved path line}}}}}`
-      ).data.repository.pullRequest.reviewThreads;
-      unresolved = unresolved.concat(data.nodes.filter(thread => !thread.isResolved));
-      cursor = data.pageInfo.hasNextPage ? data.pageInfo.endCursor : null;
-    } while (cursor);
+    const unresolved = readUnresolved(owner, name);
     if (unresolved.length) {
       fail(`${unresolved.length} unresolved review thread(s): ${unresolved.map(t => `${t.path}:${t.line ?? "?"}`).join(", ")}`);
     }
@@ -64,7 +69,7 @@ if (mode === "review-closure") {
     if (!devin) fail("Devin Review has not reported on the current head");
     else if (devin.state !== "success") fail(`Devin Review state is ${devin.state}`);
     else {
-      const expected = new RegExp(`^https://app\\.devin\\.ai/review/[^/]+/[^/]+/pull/${pr}$`);
+      const expected = new RegExp(`^https://app\\.devin\\.ai/review/${owner}/${name}/pull/${pr}$`, "i");
       if (!expected.test(devin.target_url ?? "")) fail(`Devin Review status target is not this PR: ${devin.target_url ?? "missing"}`);
     }
 
@@ -73,6 +78,8 @@ if (mode === "review-closure") {
     const latest = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`]))
       .flat().find(item => item.context === "Devin Review");
     if (!latest || latest.state !== "success") fail(`Devin Review changed to ${latest?.state ?? "absent"} while checks were running`);
+    const latestThreads = readUnresolved(owner, name);
+    if (latestThreads.length) fail(`${latestThreads.length} review thread(s) opened while checks were running`);
   }
 }
 
