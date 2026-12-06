@@ -63,8 +63,8 @@ A runnable live check is committed at `scripts/live-smoke.mjs` (`npm run test:li
 To unblock the smoke, the Owner must provide one of:
 
 1. A protected CI environment with only `GATEWAY_URL` and `MCP_ACCESS_TOKEN`; or
-2. A one-time local `.dev.vars` (never committed) and authorization to run the live smoke script.
+2. For operator diagnosis only, securely export `GATEWAY_URL` and `MCP_ACCESS_TOKEN` into the process environment before `npm run test:live`. The Node script does not load `.dev.vars`. Do not type a literal token into shell history, enable tracing, or print the environment. Local diagnosis is not acceptance evidence.
 
 The upstream `MULTICA_PAT`, workspace ID and project ID belong only on the Worker; do not put them in CI.
 
-Prerequisite: this document describes the integrated candidate after PR #33 (smoke) and PR #34 (matrix/workflow) merge. Those files are not on this docs-only branch.
+Prerequisite: PRs #33 and #34 are merged into dev and their smoke, matrix and workflow files are present in this integration branch. Use the protected workflow and the current [runtime runbook](12_Final_Runtime_Qualification_Runbook.md) for final qualification; this historical evidence is not a current live PASS.

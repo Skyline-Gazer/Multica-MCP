@@ -43,9 +43,7 @@ The read-only engineering scope is complete and merged into `dev`; the official 
 
 ## Minimum Owner actions to close the blockers
 
-1. Provide one of:
-   - a protected GitHub Environment with `MULTICA_PAT`, `MULTICA_WORKSPACE_ID`, `MULTICA_PROJECT_ID`, `MCP_ACCESS_TOKEN` and a disposable test project; or
-   - a local `.dev.vars` (never committed) plus authorization to run the live smoke script.
+1. Historical credential instructions are superseded. See [the current runtime runbook](12_Final_Runtime_Qualification_Runbook.md): the protected CI environment receives only `GATEWAY_URL` and `MCP_ACCESS_TOKEN`. Upstream PAT and scope bindings belong on the isolated Worker, not in smoke CI. Local diagnosis requires securely exported process variables, not implicit `.dev.vars` loading.
 2. Confirm the production hostname and allow HTTPS egress to `*.workers.dev`, or run the smoke test from a network that can reach it.
 3. Optionally restore CodeRabbit quota for one final review pass; Devin and Sourcery already reviewed the latest heads.
 

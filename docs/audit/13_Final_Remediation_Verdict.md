@@ -2,9 +2,9 @@
 
 ## Decision
 
-`REMEDIATION_READY_FOR_OWNER_MERGE`
+`REMEDIATION_IN_FINAL_REVIEW`
 
-The engineering remediation is complete in open PRs. No production deployment, Auth0 change, secret change or live E2E was performed. Merge and runtime activation remain Owner decisions.
+PRs #33, #34 and #36 have merged into dev; #38 is in final documentation review. The Owner authorized conditional merge/release and convergence, not runtime activation. No production deployment, Auth0 change, secret change or live E2E was performed.
 
 ## Work package status
 
@@ -14,10 +14,10 @@ The engineering remediation is complete in open PRs. No production deployment, A
 | WP-02 E2E matrix | DONE in PR #34 | 43-row matrix; validator; manual protected workflow; no live triggered |
 | WP-03 Audit reconciliation | DONE in PR #38 | Counting units and labels reconciled; strict alignment unchanged at 0 |
 | WP-04 Governance | DONE with platform constraint in PR #36 | `pull_request_target` blocked; `pull_request` advisory gate; activation readiness |
-| WP-05 Review | DONE | All review threads resolved with fix commits/tests; latest-head `test` pass; Devin/Sourcery pass; CodeRabbit quota-skipped (not counted as pass) |
+| WP-05 Review | IN FINAL REVIEW | #33/#34/#36 passed their merge gates; #38 must close all current findings and requalify its final HEAD. Skipped is not PASS. |
 | WP-06 Convergence | DONE in PR #38 | Branch/issue/PR classification; no deletions |
 
-## Latest-head evidence
+## Historical PR evidence (not a current-head attestation)
 
 | PR | Head | `test` | Devin | Sourcery | CodeRabbit | Threads |
 |---|---|---|---|---|---|---|
@@ -26,7 +26,7 @@ The engineering remediation is complete in open PRs. No production deployment, A
 | #36 | `6fd1154` | pass (47540606904) | pass | pass | skipping (quota) | 0 |
 | #38 | `d297ab34` | pass (47541318614) | pass | pass | skipping (quota) | 0 |
 
-CodeRabbit quota skips are recorded, not counted as PASS. Heads are the code candidates captured at this timestamp; the final docs-only evidence commit does not change them.
+These are historical snapshots, not current-head approvals. #33/#34/#36 merge commits are `3dcf53e`, `754c420`, `a5e9fbc`. #38 prior integrated HEAD `ea9ddf657` passed test (47596588930) but received new review findings; current-head status must be read from [PR #38](https://github.com/Skyline-Gazer/Multica-MCP/pull/38). No document can attest its own future commit SHA. Skips are not PASS.
 
 ## What is proven
 
@@ -44,4 +44,4 @@ CodeRabbit quota skips are recorded, not counted as PASS. Heads are the code can
 
 ## Merge boundary
 
-PRs #33, #34, #36, #38 are `READY_FOR_OWNER_MERGE` after latest-head CI and review. They are not merged by the implementation agent. Merge order: #33 (smoke), #34 (matrix/workflow), #36 (governance), then #38 (docs); #38 references files delivered by #34.
+The authorized merge sequence is #33 → #34 → #36 → #38. First three are merged; #38 remains open pending actual current-head checks and review. After #38 merges, requalify dev and release via a separate dev → main PR. Runtime remains locked.

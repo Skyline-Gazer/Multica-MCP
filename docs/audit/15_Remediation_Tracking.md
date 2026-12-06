@@ -8,8 +8,8 @@
 | No E2E matrix / live boundary | WP-02 | `docs/audit/11_*` | High | `c5b87470` | `test/e2e-matrix.test.js` | PR #34 CI | FIXED |
 | `pull_request_target` startup failure | WP-04 | `.github/workflows/governance.yml` | High | `6029a740` | `test/governance-review.test.js` | PR #36 runs | FIXED (advisory trigger) |
 | Review states not unit-tested | WP-04 | `test/governance-review.test.js` | Medium | `6029a740` | stale/unresolved/pending/missing/target | PR #36 CI | FIXED |
-| 45 capabilities vs 41 operations ambiguity | WP-03 | `docs/audit/10_*` | Medium | PR #38 | matrix validator | PR #38 CI | FIXED |
+| 45 capabilities vs 41 operations ambiguity | WP-03 | `docs/audit/10_*` | Medium | PR #38 | manual count reconciliation against TSV rows and operations; matrix validator covers matrix structure only | PR #38 audit review | DOCUMENTED; final review pending |
 | Historical 14.1% mislabeled as current main | WP-03 | `docs/audit/00_*` | Medium | PR #38 | reconciliation table | PR #38 CI | FIXED |
 | Branch/issue convergence absent | WP-06 | `docs/audit/14_*` | Medium | PR #38 | classification table | PR #38 CI | FIXED |
 
-No finding was closed by assertion; each has a commit and a test or CI artifact.
+Code/test findings reference their regression evidence. Documentation-only counts and classifications require source/TSV reconciliation and independent review, not a claim of automated coverage. The latest runtime-runbook findings are addressed in PR #38; they remain open until verified and closed by the reviewer. Final CI/review evidence comes from the live PR, not this self-referential ledger.

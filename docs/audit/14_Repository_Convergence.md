@@ -1,6 +1,6 @@
 # Repository Convergence
 
-Date: 2026-12-05. No branch or issue was deleted or modified.
+Historical inventory: 2026-12-05. No branch or issue was deleted in that inventory. Refresh live refs, merged PRs and issues before authorized cleanup; this table is not a live snapshot.
 
 ## Branch classification
 
@@ -31,7 +31,7 @@ Deletable candidates are all `SUPERSEDED` rows. They are listed, not deleted; de
 
 ## Open PRs
 
-#33, #34, #36, #38 — all `READY_FOR_OWNER_MERGE` after latest-head gates. No production changes.
+Historical open set: #33, #34, #36, #38. As of the reconciliation, #33/#34/#36 are merged; #38 remains under review. No production changes.
 
 ## Issues
 
@@ -58,4 +58,4 @@ No `TODO`/`FIXME` markers remain in tracked source. Deferred features are record
 
 ## Single remaining runtime stage
 
-`FINAL_RUNTIME_QUALIFICATION` — locked pending Owner authorization. No other engineering stage is open.
+`FINAL_RUNTIME_QUALIFICATION` — locked pending Owner authorization. Final code release and authorized repository convergence must complete first; this is the remaining runtime stage, not a claim that all current PR checks passed.
