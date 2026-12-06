@@ -79,6 +79,7 @@ function startMock() {
           else if (name.startsWith("get_project")) data = { data: { id: P } };
           else if (name === "get_issue_comments" && args?.delivery === "reference") data = { resource: { url: "/api/v1/resources/abc.json" } };
           else if (name === "fetch_resource") data = { data: [] };
+          else if (name === "get_issue_duplicates") data = args?.issue_id === I ? { data: { duplicate_of: fixtures.duplicate_issue_id, duplicates: [fixtures.duplicate_issue_id] } } : { data: {} };
           else if (name === "get_issue_duplicates") data = { data: { duplicate_of: fixtures.duplicate_issue_id, duplicates: [fixtures.duplicate_issue_id] } };
           else data = { data: { id: args?.resource_id ?? I } };
           return reply({ content: [{ type: "text", text: JSON.stringify(data) }] });
@@ -86,12 +87,13 @@ function startMock() {
         return reply({});
       }
       const send = payload => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(payload)); };
-      if (req.url.startsWith("/api/v1/diagnostics")) return send({ configured: true, upstream: { account: { status: "PASS" } } });
+      if (req.url.startsWith("/api/v1/diagnostics")) return send({ configured: true, upstream: { account: { status: "PASS" }, projects: { status: "PASS" } } });
       if (req.url.startsWith("/api/v1/projects/")) return send({ data: { id: P } });
       if (req.url.startsWith("/api/v1/projects")) return send({ data: [{ id: P }] });
       if (req.url.startsWith("/api/v1/issues") && req.url.includes("delivery=reference")) return send({ resource: { url: "/api/v1/resources/abc.json" } });
       if (req.url.startsWith("/api/v1/resources/")) return send({ data: [] });
       if (req.url === `/api/v1/issues/${I}`) return send({ data: { id: I } });
+      if (req.url === `/api/v1/issues/${I}/duplicates`) return send({ data: { duplicate_of: fixtures.duplicate_issue_id, duplicates: [fixtures.duplicate_issue_id] } });
       if (req.url === `/api/v1/issues/${I}/duplicates`) return send({ data: { duplicate_of: fixtures.duplicate_issue_id, duplicates: [fixtures.duplicate_issue_id] } });
       if (req.url.startsWith("/api/v1/issues")) return send({ data: { items: [{ id: I }] } });
       if (["/api/v1/agents", "/api/v1/skills", "/api/v1/workflows", "/api/v1/runtimes", "/api/v1/squads", "/api/v1/issue-statuses"].some(path => req.url === path)) return send({ data: [] });
