@@ -178,6 +178,12 @@ async function requireIssues() {
     const tsv = await callTool("list_issues", { view: "compact", format: "tsv", fields: "identifier,status", limit: 5 });
     try {
       if (issues.restIds.size) validateTsv(tsv, identifiers);
+      else {
+        validateTsv(tsv, new Set());
+        if (tsv.replace(/(?:\r?\n)+$/, "").split(/\r?\n/).filter(line => line && !line.startsWith("#")).length > 1) {
+          throw new SmokeFailure("REST/MCP sample is empty but TSV returned issues");
+        }
+      }
       return issues;
     } catch (error) {
       if (attempt === 1) throw error;

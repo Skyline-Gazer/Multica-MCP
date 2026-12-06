@@ -57,6 +57,7 @@ function startGateway(mode) {
             if (name === "list_issues") {
               if (args?.format === "tsv") {
                 if (mode === "badTsv") return "metadata\tvalue\n";
+                if (mode === "empty") return "identifier\tstatus\n";
                 if (mode === "tsvEmpty") return "identifier\tstatus\n";
                 if (mode === "tsvBlank") return "identifier\tstatus\n\topen\n";
                 if (mode === "tsvMissingId") return "identifier\tstatus\n\\M\topen\n";
