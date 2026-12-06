@@ -184,7 +184,8 @@ function assertResult(tool, body, fixture) {
   }
   if (tool === "diagnostics") return;
   if (!body?.data || typeof body.data !== "object") throw new Error("response has no data object");
-  if (fixture.resource_id && body.data.id && body.data.id.toLowerCase() !== fixture.resource_id.toLowerCase()) throw new Error("resource id mismatch");
+  const directResource = new Set(["get_agent", "get_skill", "get_workflow", "get_squad"]);
+  if (directResource.has(tool) && (!fixture.resource_id || body.data.id?.toLowerCase() !== fixture.resource_id.toLowerCase())) throw new Error("resource id mismatch or missing");
 }
 
 async function executeRest(row, fixture) {

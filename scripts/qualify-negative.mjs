@@ -33,8 +33,8 @@ const cases = [
   { id: "NEG-03", name: "browser Origin rejected", run: async () => (await request("/api/v1/projects", { headers: { Authorization: `Bearer ${token}`, Origin: "https://example.invalid" } })).status === 403 },
   { id: "NEG-04", name: "invalid UUID", run: async () => (await request("/api/v1/issues/not-a-uuid", { headers: { Authorization: `Bearer ${token}` } })).status === 400 },
   { id: "NEG-05", name: "invalid pagination", run: async () => (await request("/api/v1/issues?limit=0", { headers: { Authorization: `Bearer ${token}` } })).status === 400 },
-  { id: "NEG-06", name: "foreign project", fixture: "second_project_id", run: async id => (await request(`/api/v1/projects/${id}`, { headers: { Authorization: `Bearer ${token}` } })).status === 403 },
-  { id: "NEG-07", name: "foreign issue", fixture: "second_issue_id", run: async id => (await request(`/api/v1/issues/${id}`, { headers: { Authorization: `Bearer ${token}` } })).status === 403 },
+  { id: "NEG-06", name: "foreign project", fixture: "second_project_id", required: true, run: async id => (await request(`/api/v1/projects/${id}`, { headers: { Authorization: `Bearer ${token}` } })).status === 403 },
+  { id: "NEG-07", name: "foreign issue", fixture: "second_issue_id", required: true, run: async id => (await request(`/api/v1/issues/${id}`, { headers: { Authorization: `Bearer ${token}` } })).status === 403 },
   { id: "NEG-08", name: "tampered reference", fixture: "issue_id", run: async id => {
     const comments = await request(`/api/v1/issues/${id}/comments?view=compact&format=json&delivery=reference`, { headers: { Authorization: `Bearer ${token}` } });
     if (comments.status !== 200) return false;
@@ -56,7 +56,7 @@ const cases = [
 const results = [];
 for (const item of cases) {
   if (item.status === "BLOCKED") { results.push({ id: item.id, name: item.name, status: "BLOCKED", reason: item.reason }); continue; }
-  if (item.fixture && !fixtures[item.fixture]) { results.push({ id: item.id, name: item.name, status: "BLOCKED", reason: `missing fixture ${item.fixture}` }); continue; }
+  if (item.fixture && !fixtures[item.fixture]) { results.push({ id: item.id, name: item.name, status: item.required ? "BLOCKED_REQUIRED" : "BLOCKED", reason: `missing fixture ${item.fixture}` }); continue; }
   try {
     const ok = await item.run(item.fixture ? fixtures[item.fixture] : undefined);
     results.push({ id: item.id, name: item.name, status: ok ? "PASS" : "FAIL" });
@@ -64,8 +64,9 @@ for (const item of cases) {
     results.push({ id: item.id, name: item.name, status: "FAIL", reason: error.message });
   }
 }
-const summary = { generated_at: new Date().toISOString(), base_url: new URL(base).origin, pass: results.filter(r => r.status === "PASS").length, fail: results.filter(r => r.status === "FAIL").length, blocked: results.filter(r => r.status === "BLOCKED").length, results };
+const summary = { generated_at: new Date().toISOString(), base_url: new URL(base).origin, pass: results.filter(r => r.status === "PASS").length, fail: results.filter(r => r.status === "FAIL").length, blocked: results.filter(r => r.status === "BLOCKED").length, blocked_required: results.filter(r => r.status === "BLOCKED_REQUIRED").length, results };
 writeFileSync(output, JSON.stringify(summary, null, 2) + "\n");
-console.log(`NEGATIVE_QUALIFICATION pass=${summary.pass} fail=${summary.fail} blocked=${summary.blocked} output=${output}`);
+console.log(`NEGATIVE_QUALIFICATION pass=${summary.pass} fail=${summary.fail} blocked=${summary.blocked} blocked_required=${summary.blocked_required} output=${output}`);
 if (summary.fail) process.exit(EXIT.FAIL);
+if (summary.blocked_required) process.exit(EXIT.BLOCKED);
 process.exit(EXIT.PASS);
