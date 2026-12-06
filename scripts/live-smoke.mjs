@@ -170,6 +170,21 @@ async function requireParity(restPath, tool, args, label) {
   throw new SmokeFailure(`REST and MCP ${label} lists differ after retry`);
 }
 
+async function requireIssues() {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const issues = await requireParity("/api/v1/issues?view=compact&format=json&limit=5", "list_issues", { view: "compact", format: "json", limit: 5 }, "issues");
+    const identifiers = new Set(issues.rest.map(issue => issue?.identifier).filter(Boolean));
+    if (identifiers.size !== issues.rest.length) throw new SmokeFailure("REST issues are missing identifiers");
+    const tsv = await callTool("list_issues", { view: "compact", format: "tsv", fields: "identifier,status", limit: 5 });
+    try {
+      if (issues.restIds.size) validateTsv(tsv, identifiers);
+      return issues;
+    } catch (error) {
+      if (attempt === 1) throw error;
+    }
+  }
+}
+
 async function run() {
   const diagnostics = await restJson("/api/v1/diagnostics?probe=upstream");
   if (diagnostics.configured !== true || diagnostics.upstream?.account?.status !== "PASS") {
@@ -197,14 +212,9 @@ async function run() {
   const restProjectIds = projects.restIds;
   if (restProjectIds.size === 0) throw new FixtureRequired("no project available");
 
-  const issues = await requireParity("/api/v1/issues?view=compact&format=json&limit=5", "list_issues", { view: "compact", format: "json", limit: 5 }, "issues");
+  const issues = await requireIssues();
   const restIssueIds = issues.restIds;
   const mcpIssueIds = issues.mcpIds;
-  const restIssueIdentifiers = new Set(issues.rest.map(issue => issue?.identifier).filter(Boolean));
-  if (restIssueIdentifiers.size !== issues.rest.length) throw new SmokeFailure("REST issues are missing identifiers");
-
-  const tsv = await callTool("list_issues", { view: "compact", format: "tsv", fields: "identifier,status", limit: 5 });
-  if (restIssueIds.size) validateTsv(tsv, restIssueIdentifiers);
 
   const issueId = [...restIssueIds][0] ?? [...mcpIssueIds][0];
   if (!issueId) throw new FixtureRequired("no issue available for issue-scoped tools");
