@@ -245,7 +245,9 @@ async function executeRest(row, fixture) {
     return client.rest(url);
   }
   const path = restPath(row, fixture);
-  return client.rest(path + (path.includes("?") ? "&" : "?") + "view=compact&format=json");
+  if (row.tool === "diagnostics") return client.rest(path);
+  const extra = row.tool === "list_issues" ? "view=compact&format=json&limit=5" : "view=compact&format=json";
+  return client.rest(path + (path.includes("?") ? "&" : "?") + extra);
 }
 
 async function executeMcp(client, row, fixture) {
