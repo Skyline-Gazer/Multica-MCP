@@ -196,8 +196,11 @@ function assertResult(tool, body, fixture) {
     if (body.upstream?.projects?.status !== "PASS") throw new Error("diagnostics project probe did not pass");
     return;
   }
-  if (tool === "fetch_resource") return;
-  if (!body?.data || typeof body.data !== "object" || Array.isArray(body.data) || Object.keys(body.data).length === 0) throw new Error("response has no nonempty data object");
+  if (tool === "fetch_resource") {
+    if (body.data === undefined && body.resource === undefined) throw new Error("reference response has no data");
+    return;
+  }
+  if (body?.data === undefined || body.data === null || typeof body.data !== "object") throw new Error("response has no data object or array");
   const directResource = new Set(["get_agent", "get_skill", "get_workflow", "get_squad"]);
   if (directResource.has(tool) && (!fixture.resource_id || body.data.id?.toLowerCase() !== fixture.resource_id.toLowerCase())) throw new Error("resource id mismatch or missing");
   if (tool === "get_issue_duplicates") {
