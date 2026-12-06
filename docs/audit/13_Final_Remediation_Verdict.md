@@ -2,9 +2,9 @@
 
 ## Decision
 
-`REMEDIATION_IN_FINAL_REVIEW`
+`RELEASE_CANDIDATE_READY`
 
-PRs #33, #34 and #36 have merged into dev; #38 is in final documentation review. The Owner authorized conditional merge/release and convergence, not runtime activation. No production deployment, Auth0 change, secret change or live E2E was performed.
+PRs #33, #34, #36 and #38 have merged into dev; the main-history sync PR #39 restored the ancestor relation. The release PR is the remaining code step. The Owner authorized conditional merge/release and convergence, not runtime activation. No production deployment, Auth0 change, secret change or live E2E was performed.
 
 ## Work package status
 
@@ -14,7 +14,7 @@ PRs #33, #34 and #36 have merged into dev; #38 is in final documentation review.
 | WP-02 E2E matrix | DONE in PR #34 | 43-row matrix; validator; manual protected workflow; no live triggered |
 | WP-03 Audit reconciliation | DONE in PR #38 | Counting units and labels reconciled; strict alignment unchanged at 0 |
 | WP-04 Governance | DONE with platform constraint in PR #36 | `pull_request_target` blocked; `pull_request` advisory gate; activation readiness |
-| WP-05 Review | IN FINAL REVIEW | #33/#34/#36 passed their merge gates; #38 must close all current findings and requalify its final HEAD. Skipped is not PASS. |
+| WP-05 Review | DONE | #38 final head `c4400b9` closed all threads; latest `test`/Devin/Sourcery pass; CodeRabbit quota-skipped (not PASS). |
 | WP-06 Convergence | DONE in PR #38 | Branch/issue/PR classification; no deletions |
 
 ## Historical PR evidence (not a current-head attestation)
@@ -24,9 +24,9 @@ PRs #33, #34 and #36 have merged into dev; #38 is in final documentation review.
 | #33 | `f1f8d46` | pass (47540575521) | pass | pass | skipping (quota) | 0 |
 | #34 | `06a4214d` | pass (47541077300) | pass | pass | skipping (quota) | 0 |
 | #36 | `6fd1154` | pass (47540606904) | pass | pass | skipping (quota) | 0 |
-| #38 | `d297ab34` | pass (47541318614) | pass | pass | skipping (quota) | 0 |
+| #38 | `c4400b9` | pass (47616438235) | pass | pass | skipping (quota) | 0 |
 
-These are historical snapshots, not current-head approvals. #33/#34/#36 merge commits are `3dcf53e`, `754c420`, `a5e9fbc`. #38 prior integrated HEAD `ea9ddf657` passed test (47596588930) but received new review findings; current-head status must be read from [PR #38](https://github.com/Skyline-Gazer/Multica-MCP/pull/38). No document can attest its own future commit SHA. Skips are not PASS.
+These are historical snapshots, not current-head approvals. Merge commits: #33 `3dcf53e`, #34 `754c420`, #36 `a5e9fbc`, #38 `12dff0d`. The main-history sync PR #39 merged at `87f8512`. Skips are not PASS. The release PR head is read from GitHub at release time; this document does not attest its own future SHA.
 
 ## What is proven
 
@@ -44,4 +44,4 @@ These are historical snapshots, not current-head approvals. #33/#34/#36 merge co
 
 ## Merge boundary
 
-The authorized merge sequence is #33 → #34 → #36 → #38. First three are merged; #38 remains open pending actual current-head checks and review. After #38 merges, requalify dev and release via a separate dev → main PR. Runtime remains locked.
+#33 → #34 → #36 → #38 are merged; #39 merged main history into dev. The separate dev → main release PR is the remaining code step. Runtime remains locked.

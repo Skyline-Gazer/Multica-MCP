@@ -1,5 +1,18 @@
 # Release and Deployment
 
+## 0. 2026-12-06 remediation release candidate
+
+| Item | Value |
+|---|---|
+| Development branch | `dev` |
+| Main-history sync | PR #39, merge `87f8512` |
+| Release candidate | `dev` HEAD at release PR creation plus docs-only release record |
+| Release method | protected `dev -> main` merge commit PR |
+| Runtime | `FINAL_RUNTIME_QUALIFICATION` locked; no deployment |
+| Strict live alignment | 0/71 |
+
+The earlier 2026-12-05 candidate below is historical. The new candidate contains the live smoke, E2E matrix, governance qualification and audit reconciliation; it does not contain runtime credentials or a production deployment.
+
 ## 1. Integration candidate
 
 | Item | Value |

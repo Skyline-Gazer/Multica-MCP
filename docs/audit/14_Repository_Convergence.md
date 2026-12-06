@@ -1,17 +1,17 @@
 # Repository Convergence
 
-Historical inventory: 2026-12-05. No branch or issue was deleted in that inventory. Refresh live refs, merged PRs and issues before authorized cleanup; this table is not a live snapshot.
+Inventory started 2026-12-05; statuses updated 2026-12-06 after #33/#34/#36/#38/#39 merged. This table is not a live snapshot. Refresh refs, PRs and issues immediately before authorized cleanup.
 
 ## Branch classification
 
 | Branch | Classification | Reason |
 |---|---|---|
 | `main` | ACTIVE | released branch |
-| `dev` | ACTIVE | integration branch; behind main by 2 merge commits, file content identical |
-| `fix/live-smoke-qualification-20261205` | ACTIVE | PR #33 |
-| `test/e2e-qualification-matrix-20261205` | ACTIVE | PR #34 |
-| `chore/governance-trigger-qualification-20261205` | ACTIVE | PR #36 |
-| `docs/remediation-convergence-20261205` | ACTIVE | PR #38 |
+| `dev` | ACTIVE | integration branch; main history merged via PR #39 |
+| `fix/live-smoke-qualification-20261205` | MERGED | PR #33 |
+| `test/e2e-qualification-matrix-20261205` | MERGED | PR #34 |
+| `chore/governance-trigger-qualification-20261205` | MERGED | PR #36 |
+| `docs/remediation-convergence-20261205` | MERGED | PR #38 |
 | `chore/ci-lockfile-20261205` | SUPERSEDED | merged via PR #22 |
 | `chore/governance-ruleset-20261205` | SUPERSEDED | merged via PR #21 |
 | `docs/final-candidate-2-20261205` | SUPERSEDED | merged via PR #28 |
@@ -27,11 +27,11 @@ Historical inventory: 2026-12-05. No branch or issue was deleted in that invento
 | `security/oauth-client-isolation-20261204` | SUPERSEDED | merged via PR #6 |
 | `test/mcp-transport-qualification` | SUPERSEDED | merged |
 
-Deletable candidates are all `SUPERSEDED` rows. They are listed, not deleted; deletion requires Owner authorization. `dev` is retained despite being behind main because its content is identical and force-pushing/merging for SHA parity would add noise.
+Deletable candidates are `MERGED` and `SUPERSEDED` rows with no open PR and no independent commits. They are listed, not deleted in this historical table. The final convergence pass must, immediately before each deletion, re-read the ref SHA and all PRs; abort that deletion if the SHA changed or any PR references the branch, and never delete while a contributor may be pushing. `dev` is retained.
 
 ## Open PRs
 
-Historical open set: #33, #34, #36, #38. As of the reconciliation, #33/#34/#36 are merged; #38 remains under review. No production changes.
+Historical set #33/#34/#36/#38 is merged; #39 merged main history into dev. The release PR is the remaining code PR. No production changes.
 
 ## Issues
 
@@ -58,4 +58,4 @@ No `TODO`/`FIXME` markers remain in tracked source. Deferred features are record
 
 ## Single remaining runtime stage
 
-`FINAL_RUNTIME_QUALIFICATION` — locked pending Owner authorization. Final code release and authorized repository convergence must complete first; this is the remaining runtime stage, not a claim that all current PR checks passed.
+`FINAL_RUNTIME_QUALIFICATION` — locked pending Owner authorization. The code release and authorized repository convergence are the preceding steps; this is the remaining runtime stage.
