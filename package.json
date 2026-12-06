@@ -15,13 +15,15 @@
     "test:mcp-runtime": "node scripts/mcp-runtime-check.mjs",
     "test:live": "node scripts/live-smoke.mjs",
     "test:matrix": "node scripts/qualify-matrix.mjs",
-    "test:negative": "node scripts/qualify-negative.mjs"
+    "test:negative": "node scripts/qualify-negative.mjs",
+    "test:controlled": "node scripts/qualify-controlled.mjs",
+    "test:expired": "node scripts/qualify-expired-reference.mjs"
   },
   "dependencies": {
-    "agents": "0.31.0",
     "@modelcontextprotocol/server": "2.3.1",
-    "zod": "4.1.13",
-    "jose": "6.2.16"
+    "agents": "0.31.0",
+    "jose": "6.2.16",
+    "zod": "4.1.13"
   },
   "devDependencies": {
     "wrangler": "4.156.0"
