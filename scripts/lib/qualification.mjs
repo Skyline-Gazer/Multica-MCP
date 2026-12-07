@@ -7,6 +7,9 @@ export const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze(["2025-11-25", "2025-06
 // account label would let an attacker-owned Worker receive the bearer token.
 export const QUALIFICATION_HOST = "multica-mcp-qualification.r7a.workers.dev";
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+// Fixture IDs are interpolated into request paths; a non-UUID value could alter
+// the path instead of naming a resource.
+export const isUuid = value => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 export class QualificationError extends Error {
   constructor(kind, message) {
@@ -23,6 +26,9 @@ export function resolveGateway(raw) {
   try { url = new URL(raw); } catch { qfail("config", "invalid gateway URL"); }
   if (url.username || url.password) qfail("config", "gateway URL must not contain credentials");
   if (url.search || url.hash) qfail("config", "gateway URL must not contain query or fragment");
+  // Requests are root-relative, so a path prefix would silently target a
+  // different deployment than the one the operator named.
+  if (url.pathname !== "/") qfail("config", "gateway URL must not contain a path prefix");
   const loopback = LOOPBACK.has(url.hostname);
   if (url.protocol !== "https:" && url.protocol !== "http:") qfail("config", "gateway URL must be http(s)");
   // Loopback fixtures may use any port; they never leave the test host.
@@ -39,6 +45,10 @@ export function resolveGateway(raw) {
 // last line but is not the blank line that dispatches an event, so truncated
 // streams never produce a message.
 export function parseSse(text) {
+  if (typeof text !== "string") return [];
+  // A UTF-8 BOM is not part of the first field name; browsers and fetch decoders
+  // may leave it in place, so strip exactly one leading U+FEFF.
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   const events = [];
   let data = [];
   let event = "";
@@ -65,22 +75,66 @@ export function parseSse(text) {
 }
 
 export class QualificationClient {
-  constructor({ baseUrl, token, timeoutMs = 15000, fetchImpl = globalThis.fetch }) {
+  constructor({ baseUrl, token, timeoutMs = 15000, maxResponseBytes = 8 * 1024 * 1024, fetchImpl = globalThis.fetch }) {
     if (!(baseUrl instanceof URL)) qfail("config", "baseUrl must be a validated URL");
-    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) qfail("config", "invalid timeout");
-    Object.assign(this, { baseUrl, token, timeoutMs, fetchImpl, session: null, protocol: null, sequence: 0, ready: false });
+    // A function is evaluated per request so a shared matrix deadline clamps
+    // every request, including retries and multi-call contracts.
+    if (typeof timeoutMs !== "function" && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) qfail("config", "invalid timeout");
+    if (!Number.isInteger(maxResponseBytes) || maxResponseBytes <= 0) qfail("config", "invalid response size bound");
+    Object.assign(this, { baseUrl, token, timeoutMs, maxResponseBytes, fetchImpl, session: null, protocol: null, sequence: 0, ready: false });
+  }
+
+  currentTimeout() {
+    const value = typeof this.timeoutMs === "function" ? this.timeoutMs() : this.timeoutMs;
+    if (!Number.isFinite(value) || value <= 0) qfail("config", "invalid timeout");
+    return value;
+  }
+
+  // Read a bounded body incrementally. response.text() would buffer an
+  // unbounded upstream response before any size check could run.
+  async readBody(response) {
+    if (!response.body) return "";
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > this.maxResponseBytes) {
+          await reader.cancel().catch(() => {});
+          qfail("transport", `response exceeds ${this.maxResponseBytes} bytes`);
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock?.();
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    return new TextDecoder().decode(bytes);
   }
 
   async request(path, init = {}, { auth = true } = {}) {
     const target = new URL(path, this.baseUrl);
     if (target.origin !== this.baseUrl.origin) qfail("config", "refusing cross-origin resource URL");
     const headers = { Accept: "application/json, text/event-stream", ...(auth ? { Authorization: `Bearer ${this.token}` } : {}), ...(init.headers ?? {}) };
-    let response, text;
+    const timeout = this.currentTimeout();
+    let response;
     try {
-      response = await this.fetchImpl(target, { ...init, headers, redirect: "manual", signal: AbortSignal.timeout(this.timeoutMs) });
-      text = await response.text();
+      response = await this.fetchImpl(target, { ...init, headers, redirect: "manual", signal: AbortSignal.timeout(timeout) });
     } catch (error) {
-      if (error?.name === "TimeoutError" || error?.name === "AbortError") qfail("timeout", `request timed out after ${this.timeoutMs}ms`);
+      if (error?.name === "TimeoutError" || error?.name === "AbortError") qfail("timeout", `request timed out after ${timeout}ms`);
+      qfail("transport", "transport failure");
+    }
+    let text;
+    try {
+      text = await this.readBody(response);
+    } catch (error) {
+      if (error instanceof QualificationError) throw error;
+      if (error?.name === "TimeoutError" || error?.name === "AbortError") qfail("timeout", `request timed out after ${timeout}ms`);
       qfail("transport", "transport failure");
     }
     if (response.status >= 300 && response.status < 400) qfail("redirect", `redirect refused: ${response.status}`);
@@ -111,28 +165,39 @@ export class QualificationClient {
     const { status, headers: responseHeaders, type, text } = await this.request("/mcp", { method: "POST", headers, body: JSON.stringify(body) });
     const session = responseHeaders.get("mcp-session-id");
     if (session) this.session = session;
-    if (status === 404 && this.session) qfail("session", `MCP ${method} session rejected`);
+    if (status === 404 && this.session) {
+      // The session is unusable; clear it so later rows cannot silently reuse it.
+      this.session = null;
+      this.ready = false;
+      qfail("session", `MCP ${method} session rejected`);
+    }
     if (notification) {
       if (status !== 202) qfail("http", `MCP ${method} notification HTTP ${status}`);
       return null;
     }
     if (status !== 200) qfail("http", `MCP ${method} HTTP ${status}`);
+    // Match the media type exactly; startsWith would accept application/jsonp
+    // and text/event-stream-extra, neither of which is the negotiated type.
+    const media = type.split(";")[0].trim();
     let messages;
-    if (type.startsWith("text/event-stream")) {
+    if (media === "text/event-stream") {
       // MCP JSON-RPC responses are carried only by `message` events; `ping` and any
       // other event types are ignored, so a response in the wrong event cannot pass.
       messages = parseSse(text)
         .filter(item => item.event === "message")
         .map(item => { try { return JSON.parse(item.data); } catch { return undefined; } });
-    } else if (type.startsWith("application/json")) {
+    } else if (media === "application/json") {
       let parsed;
       try { parsed = JSON.parse(text); } catch { qfail("malformed", `MCP ${method} invalid JSON`); }
       messages = Array.isArray(parsed) ? parsed : [parsed];
     } else {
       qfail("malformed", `MCP ${method} unsupported content-type`);
     }
-    const message = messages.find(item => item && typeof item === "object" && Object.hasOwn(item, "id") && item.id === id);
-    if (!message) qfail("malformed", `MCP ${method} no response with matching id`);
+    // Exactly one reply may carry the request id. A duplicate success/error pair
+    // must not resolve by event order.
+    const matching = messages.filter(item => item && typeof item === "object" && Object.hasOwn(item, "id") && item.id === id);
+    if (matching.length !== 1) qfail("malformed", `MCP ${method} ${matching.length === 0 ? "no response with matching id" : "duplicate responses with matching id"}`);
+    const message = matching[0];
     if (message.jsonrpc !== "2.0") qfail("malformed", `MCP ${method} not JSON-RPC 2.0`);
     if (message.error) qfail("jsonrpc", `MCP ${method} error ${message.error.code ?? ""}`.trim());
     if (!Object.hasOwn(message, "result")) qfail("malformed", `MCP ${method} response has no result`);
@@ -184,7 +249,9 @@ export const sameData = (a, b) => JSON.stringify(canonical(a)) === JSON.stringif
 // rule, never a global array sort and never a field-dropping normalizer.
 export const UNORDERED_COLLECTION_TOOLS = Object.freeze(["get_issue_children", "get_issue_duplicates"]);
 export function canonicalUnordered(value) {
-  if (Array.isArray(value)) return value.map(canonicalUnordered).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  // Only the relationship collection itself is unordered. Arrays nested inside
+  // each record (for example an ordered label or event list) keep their order.
+  if (Array.isArray(value)) return value.map(canonical).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
   if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalUnordered(value[key])]));
   return value;
 }
@@ -204,7 +271,7 @@ export async function stableCompare({ sample, check, stableKey = value => value,
     try {
       observed = await sample(attempt);
     } catch (error) {
-      return { status: "FAIL", attempts: attempt, reason: error.message };
+      return { status: "FAIL", attempts: attempt, reason: error.message, ...(error?.kind ? { kind: error.kind } : {}) };
     }
     const { before, candidate, after } = observed;
     if (!same(stableKey(before), stableKey(after))) {
@@ -234,6 +301,7 @@ export function listEnvelope(body, { limit, offset }) {
   if (!Array.isArray(data.items)) throw new Error("list envelope missing items array");
   if (data.limit !== limit || data.offset !== offset) throw new Error(`list envelope limit/offset mismatch (${limit}/${offset})`);
   if (data.returned !== data.items.length) throw new Error("list envelope returned count mismatch");
+  if (typeof data.pagination !== "string" || !data.pagination) throw new Error("list envelope missing pagination disclosure");
   if (data.items.length > limit) throw new Error(`page exceeds limit ${limit}`);
   if (data.items.some(item => !item || typeof item !== "object" || typeof item.id !== "string" || !item.id)) throw new Error("list item without id");
   return data.items;
@@ -247,19 +315,20 @@ const blockedFixture = message => Object.assign(new Error(message), { status: "B
 // does not prove upstream completeness: only an independent fixture inventory turns
 // an empty tail into a verified-complete observation.
 export function paginationCheck(baseline, pages, { expectedCount = null } = {}) {
-  const ids = baseline.map(item => item.id);
+  const normalize = value => String(value).toLowerCase();
+  const ids = baseline.map(item => normalize(item.id));
   if (new Set(ids).size !== ids.length) throw new Error("baseline contains duplicate issue ids");
   if (ids.length < 2) throw blockedFixture("fixture project needs at least two issues to verify pagination");
   const [page0, page1] = [pages.page0, pages.page1];
   if (page0.length !== 1) throw new Error(`first page has ${page0.length} records; expected 1`);
   if (page1.length !== 1) throw new Error(`second page has ${page1.length} records; expected 1`);
-  if (page0[0].id !== ids[0]) throw new Error("first page record does not match baseline position 0");
-  if (page1[0].id === page0[0].id) throw new Error("second page repeats the first record");
-  if (page1[0].id !== ids[1]) throw new Error("second page record does not match baseline position 1");
+  if (normalize(page0[0].id) !== ids[0]) throw new Error("first page record does not match baseline position 0");
+  if (normalize(page1[0].id) === normalize(page0[0].id)) throw new Error("second page repeats the first record");
+  if (normalize(page1[0].id) !== ids[1]) throw new Error("second page record does not match baseline position 1");
   if (!Array.isArray(pages.tail)) throw new Error("page after the observed baseline was not fetched");
   if (pages.tail.length > 1) throw new Error(`page after the baseline has ${pages.tail.length} records; expected at most 1`);
   const baselineIds = new Set(ids);
-  if (pages.tail.some(item => baselineIds.has(item.id))) throw new Error("page after the baseline repeats a baseline record");
+  if (pages.tail.some(item => baselineIds.has(normalize(item.id)))) throw new Error("page after the baseline repeats a baseline record");
   let completeness;
   if (expectedCount !== null) {
     if (!Number.isInteger(expectedCount) || expectedCount < 2) throw new Error("invalid expected fixture issue count");
@@ -310,7 +379,7 @@ export function expectedTsvCell(value) {
 // emits a requested column only when at least one row carries that field, so derive
 // the expected columns from the fields actually present. An empty collection
 // therefore legitimately produces metadata-only TSV with no header.
-export function tsvCheck(restItems, tsvText, fields = ["identifier", "status"]) {
+export function tsvCheck(restItems, tsvText, fields = ["identifier", "status"], expected = null) {
   if (typeof tsvText !== "string" || !tsvText.endsWith("\n")) throw new Error("TSV must end with a newline");
   const lines = tsvText.slice(0, -1).split("\n");
   if (lines.some(line => line.includes("\r"))) throw new Error("TSV contains raw carriage return");
@@ -320,6 +389,20 @@ export function tsvCheck(restItems, tsvText, fields = ["identifier", "status"]) 
     if (cells.length !== 2) throw new Error("TSV metadata line must have two cells");
     if (meta.has(cells[0])) throw new Error(`duplicate TSV metadata ${cells[0]}`);
     meta.set(cells[0], cells[1]);
+  }
+  // Observation metadata is part of the transport contract. Callers may assert
+  // fixed values, or `true` to require a parseable timestamp.
+  if (expected) {
+    for (const [key, value] of Object.entries(expected)) {
+      const observed = meta.get(key);
+      if (value === true) {
+        // Date.parse alone accepts non-ISO strings; require the product's ISO
+        // 8601 UTC shape before accepting the observation timestamp.
+        if (observed === undefined || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(observed) || !Number.isFinite(Date.parse(observed))) throw new Error(`TSV metadata ${key} is missing or not an ISO timestamp`);
+      } else if (observed !== value) {
+        throw new Error(`TSV metadata ${key} is ${observed ?? "missing"}; expected ${value}`);
+      }
+    }
   }
   if (meta.get("returned_rows") !== String(restItems.length)) throw new Error("TSV returned_rows differs from REST");
   if (!restItems.length) {
@@ -371,12 +454,18 @@ function exactlyOnce(results, ids, label, problems) {
 }
 
 // matrix: [{ matrix_id, transports: [...] }] from docs/audit/11_E2E_Qualification_Matrix.tsv
-export function validateEvidence({ matrix, results, negative, controlled, expired, sha }) {
+export function validateEvidence({ matrix, results, negative, controlled, expired, sha, runAttempt = null }) {
   const problems = [];
+  const specs = Array.isArray(matrix) ? matrix : [];
+  // Zero rows would make every expected count vacuously complete.
+  if (!specs.length) problems.push("matrix spec is empty");
   const artifacts = { "qualification-results.json": results, "qualification-negative.json": negative, "controlled-negative.json": controlled, "expired-reference.json": expired };
+  // Evidence without an expected commit cannot be attributed to a candidate.
+  if (typeof sha !== "string" || !sha) problems.push("expected commit SHA is required");
   for (const [name, value] of Object.entries(artifacts)) {
     if (!value || typeof value !== "object") problems.push(`${name}: missing or not JSON`);
     else if (sha && value.git_sha !== sha) problems.push(`${name}: git_sha ${value.git_sha} != ${sha}`);
+    if (runAttempt !== null && value && typeof value === "object" && value.run_attempt !== runAttempt) problems.push(`${name}: run_attempt ${value.run_attempt ?? "missing"} != ${runAttempt}`);
   }
   let rest = 0, mcp = 0;
   if (results && typeof results === "object") {
@@ -387,8 +476,8 @@ export function validateEvidence({ matrix, results, negative, controlled, expire
       if (byId.has(row?.matrix_id)) problems.push(`matrix: duplicate ${row?.matrix_id}`);
       byId.set(row?.matrix_id, row);
     }
-    for (const id of byId.keys()) if (!matrix.some(spec => spec.matrix_id === id)) problems.push(`matrix: unexpected ${id}`);
-    for (const spec of matrix) {
+    for (const id of byId.keys()) if (!specs.some(spec => spec.matrix_id === id)) problems.push(`matrix: unexpected ${id}`);
+    for (const spec of specs) {
       const row = byId.get(spec.matrix_id);
       if (!row) { problems.push(`matrix: ${spec.matrix_id} missing`); continue; }
       if (row.status !== "PASS") problems.push(`matrix: ${spec.matrix_id} is ${row.status}`);
@@ -410,17 +499,22 @@ export function validateEvidence({ matrix, results, negative, controlled, expire
     if (expired.pre_expiry?.rest !== 200 || expired.pre_expiry?.mcp !== "redeemed") problems.push("expired: pre-expiry redemption not verified on both transports");
     if (expired.post_expiry?.rest !== 410 || expired.post_expiry?.rest_error !== "expired_reference" || expired.post_expiry?.mcp_is_error !== true || expired.post_expiry?.mcp_error !== "expired_reference") problems.push("expired: post-expiry rejection not verified on both transports");
   }
-  const expectedRest = matrix.filter(spec => spec.transports.includes("REST")).length;
-  const expectedMcp = matrix.filter(spec => spec.transports.includes("MCP")).length;
+  const expectedRest = specs.filter(spec => spec.transports.includes("REST")).length;
+  const expectedMcp = specs.filter(spec => spec.transports.includes("MCP")).length;
   return { status: problems.length ? "FAIL" : "PASS", rest: `${rest}/${expectedRest}`, mcp: `${mcp}/${expectedMcp}`, problems };
 }
 
 export function readMatrix(text) {
   const lines = text.replace(/(?:\r?\n)+$/, "").split(/\r?\n/);
   const header = lines.shift().split("\t");
+  if (!lines.length || (lines.length === 1 && lines[0] === "")) throw new Error("matrix spec has no data rows");
   return lines.map(line => {
     const cells = line.split("\t");
     const row = Object.fromEntries(header.map((key, index) => [key, cells[index]]));
-    return { ...row, transports: row.transports.split(",").map(value => value.trim()).filter(Boolean) };
+    const transports = row.transports.split(",").map(value => value.trim()).filter(Boolean);
+    // A row with no transport would silently require no checks and could pass.
+    if (!transports.length) throw new Error(`matrix row ${row.matrix_id ?? "?"} has no transports`);
+    for (const transport of transports) if (transport !== "REST" && transport !== "MCP") throw new Error(`matrix row ${row.matrix_id ?? "?"} has unknown transport ${transport}`);
+    return { ...row, transports };
   });
 }

@@ -2,7 +2,7 @@
 // Controlled workerd/runtime negatives. No external network and no production bindings.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 
 const require = createRequire(import.meta.url);
 const fromWrangler = createRequire(require.resolve("wrangler"));
@@ -12,7 +12,10 @@ const cfg = JSON.parse(readFileSync("wrangler.jsonc", "utf8"));
 const P = "11111111-1111-4111-8111-111111111111";
 const I = "33333333-3333-4333-8333-333333333333";
 const key = "a".repeat(64);
-const bindings = { MULTICA_PAT: "mul_test_dummy_only", MULTICA_WORKSPACE_ID: "thebe-vz32", MULTICA_PROJECT_ID: P, MCP_ACCESS_TOKEN: key };
+// A short `mul_` value is a valid configured PAT but is shorter than the generic
+// 12-character redaction pattern, so NEG-12g isolates exact configured-secret
+// replacement rather than the generic token-shape scrubber.
+const bindings = { MULTICA_PAT: "mul_shortpat", MULTICA_WORKSPACE_ID: "thebe-vz32", MULTICA_PROJECT_ID: P, MCP_ACCESS_TOKEN: key };
 const modules = Object.fromEntries(["scripts/runtime-worker.mjs", "src/core.js", "src/rest.js", "src/delivery.js"].map(path => [path, { type: "esm", contents: readFileSync(path, "utf8") }]));
 
 function runtime(env, handler) {
@@ -27,8 +30,11 @@ function runtime(env, handler) {
 
 const results = [];
 async function runCase(id, name, env, handler, request) {
-  const mf = runtime(env, handler);
+  let mf;
   try {
+    // Construction is part of the guarded case: a Miniflare failure must be a
+    // recorded FAIL, not an escape that leaves the evidence file unwritten.
+    mf = runtime(env, handler);
     const response = await mf.dispatchFetch("https://gateway.test" + request.path, { headers: { authorization: "Bearer " + key, ...(request.headers ?? {}) } });
     const text = await response.text();
     await request.assert(response, text);
@@ -36,7 +42,7 @@ async function runCase(id, name, env, handler, request) {
   } catch (error) {
     results.push({ id, name, status: "FAIL", reason: error.message });
   } finally {
-    await mf.dispose();
+    await mf?.dispose();
   }
 }
 
@@ -139,8 +145,11 @@ await run("NEG-12h", "credential-bearing MCP server URL sanitization", {
   for (const marker of ["syn-user", "syn-pass-marker", "syn-query-marker", "tokenpath", "frag"]) assert.ok(!text.includes(marker), marker);
 });
 
-const summary = { generated_at: new Date().toISOString(), git_sha: process.env.GITHUB_SHA ?? null, evidence: "controlled_runtime_synthetic_upstream", pass: results.filter(r => r.status === "PASS").length, fail: results.filter(r => r.status === "FAIL").length, results };
-writeFileSync(process.env.QUALIFICATION_CONTROLLED_OUTPUT ?? "controlled-negative.json", JSON.stringify(summary, null, 2) + "\n");
+const summary = { generated_at: new Date().toISOString(), git_sha: process.env.GITHUB_SHA ?? null, run_attempt: process.env.GITHUB_RUN_ATTEMPT ? Number(process.env.GITHUB_RUN_ATTEMPT) : null, evidence: "controlled_runtime_synthetic_upstream", pass: results.filter(r => r.status === "PASS").length, fail: results.filter(r => r.status === "FAIL").length, results };
+const output = process.env.QUALIFICATION_CONTROLLED_OUTPUT ?? "controlled-negative.json";
+const temporary = `${output}.${process.pid}.tmp`;
+writeFileSync(temporary, JSON.stringify(summary, null, 2) + "\n");
+renameSync(temporary, output);
 console.log(`CONTROLLED_NEGATIVE pass=${summary.pass} fail=${summary.fail}`);
 for (const row of results.filter(r => r.status !== "PASS")) console.error(`  ${row.id} ${row.reason}`);
 if (summary.fail) process.exit(1);
