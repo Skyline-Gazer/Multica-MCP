@@ -19,7 +19,7 @@ function fixture(mode) {
     details_url: `https://example.test/pull/${number}`,
   });
   const threads = mode === "unresolved" ? [{ isResolved: false, path: "src/a.js", line: 1 }] : [{ isResolved: true, path: "src/a.js", line: 1 }];
-  const statuses = mode === "missing" ? [] : mode === "pending" ? [status("pending")] : mode === "wrong-target" ? [status("success", "https://app.devin.ai/review/o/r/pull/2")] : mode === "wrong-repo" ? [status("success", "https://app.devin.ai/review/x/y/pull/1")] : [status("success")];
+  const statuses = mode === "missing" ? [] : mode === "pending" ? [status("pending")] : mode === "wrong-target" ? [status("success", "https://app.devin.ai/review/o/r/pull/2")] : mode === "wrong-repo" ? [status("success", "https://app.devin.ai/review/x/y/pull/1")] : mode === "status-history" ? [status("success"), status("pending")] : mode === "case-mismatch" ? [status("success", "https://app.devin.ai/review/o/r/pull/1")] : [status("success")];
   const checkRuns = mode === "missing" ? [] : [
     check("Sourcery review", "success", mode === "wrong-check-pr" ? 2 : 1),
     check("CodeRabbit", "skipped"),
@@ -44,7 +44,7 @@ function run(mode) {
     env: {
       ...process.env,
       PATH: `${dir}:${process.env.PATH}`,
-      GITHUB_REPOSITORY: "o/r",
+      GITHUB_REPOSITORY: mode === "case-mismatch" ? "O/R" : "o/r",
       PR_NUMBER: "1",
       BASE_REF: "dev",
       HEAD_REF: "feature/x",
@@ -76,6 +76,18 @@ test("advisory review states never decide closure and are reported accurately", 
     assert.equal(result.status, 0, `${mode}: ${result.stdout}${result.stderr}`);
     assert.match(result.stdout, new RegExp(`REVIEW_ADVISORY ${expected}`), mode);
   }
+});
+
+test("advisory attribution is case-insensitive for repository paths", () => {
+  const result = run("case-mismatch");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /REVIEW_ADVISORY Devin Review=success/);
+});
+
+test("the newest commit status wins over an older pending status", () => {
+  const result = run("status-history");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /REVIEW_ADVISORY Devin Review=success/);
 });
 
 test("advisory API failures are reported without stopping structural checks", () => {
