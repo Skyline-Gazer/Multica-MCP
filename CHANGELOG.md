@@ -19,8 +19,10 @@ as part of this record.
 - Optional external OAuth resource-server mode for `/mcp/oauth`, with
   issuer/audience/subject and configured-client checks; write tools remain
   disabled.
-- Fail-closed configuration, scope and response checks; bounded responses;
-  known credential-field and configured-secret redaction.
+- Fail-closed configuration and scope checks; bounded responses; known
+  credential-field and configured-secret redaction. Compact projections reject
+  unsupported shapes; full view does not validate every upstream response
+  shape.
 - Consolidated qualification harness: shared client, operation-specific
   ordering, bounded stable comparisons, REST issue-list pagination contract,
   controlled-negative runtime checks and signed-reference expiry verification.
