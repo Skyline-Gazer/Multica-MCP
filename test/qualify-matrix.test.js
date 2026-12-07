@@ -189,6 +189,13 @@ test("matrix runner tolerates reordered unordered relationships", async () => {
   assert.equal(check(summary, "E2E-37", "REST/MCP").attempts, 1);
 });
 
+test("matrix runner stops at its runtime budget and blocks the remainder", async () => {
+  const { status, summary } = await matrixWith([], { QUALIFICATION_MAX_RUNTIME_MS: "1" });
+  assert.equal(status, 3);
+  assert.ok(summary.blocked > 0);
+  assert.ok(summary.results.some(row => row.status === "BLOCKED_TIME_BUDGET"));
+});
+
 test("matrix runner rejects invalid retry timing", async () => {
   const { status } = await matrixWith([], { QUALIFICATION_RETRY_PAUSE_MS: "-1" });
   assert.equal(status, 2);
