@@ -15,7 +15,7 @@ Multica-MCP is a **self-hosted, personal-use, single-owner-first** community int
 5. **Read parity before write expansion.** Align practical read-only capabilities with official Multica endpoints, verifying actual PAT permissions and sensitive fields. Do not treat existence of a server GET route as evidence of usable personal API access.
 6. **Writes remain deliberate.** When enabled, use minimal scopes and explicit confirmation/authorization for consequential actions. Keep Owner approval for production deployment and GitHub merges. No broad arbitrary upstream proxy.
 7. **Evidence over assumptions.** Validate claims against upstream source/docs and tests. State unsupported, unverified, or permission-denied distinctly. Avoid presenting a partial page as a complete snapshot.
-8. **Small, reviewable PRs.** Isolate security, read API, write API and deployment changes. Wait for CI/review comments, address findings, and never merge or deploy without Owner authorization.
+8. **Small, reviewable PRs.** Isolate security, read API, write API and deployment changes. Wait for CI/review comments, address findings, and never merge or deploy without Owner authorization. Advisory review bots are evidence, not gates: skipped, rate-limited or missing results are not PASS; every actionable finding needs a recorded disposition; use a distinct independent free reviewer when an advisory service is unavailable, with Owner adjudication for exceptions.
 
 ## Security decision examples
 

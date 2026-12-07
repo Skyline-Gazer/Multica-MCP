@@ -61,23 +61,70 @@ if (mode === "review-closure") {
       fail(`${unresolved.length} unresolved review thread(s): ${unresolved.map(t => `${t.path}:${t.line ?? "?"}`).join(", ")}`);
     }
 
-    // Devin Review is enabled repository-wide. pending/skipped/neutral are not approval.
-    const statuses = JSON.parse(
-      gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`])
-    ).flat();
-    const devin = statuses.find(item => item.context === "Devin Review");
-    if (!devin) fail("Devin Review has not reported on the current head");
-    else if (devin.state !== "success") fail(`Devin Review state is ${devin.state}`);
-    else {
-      const expected = new RegExp(`^https://app\\.devin\\.ai/review/${owner}/${name}/pull/${pr}$`, "i");
-      if (!expected.test(devin.target_url ?? "")) fail(`Devin Review status target is not this PR: ${devin.target_url ?? "missing"}`);
+    // Review bots are advisory independent reviewers, not a required gate.
+    // Record what the current head actually reports; pending, skipped, neutral
+    // or missing results are never approval, but they do not fail this check.
+    // The native ruleset remains the authoritative merge gate (test + threads).
+    const advisory = ["Devin Review", "Sourcery review", "CodeRabbit"];
+    // Evidence attached to another PR or repository must not be reported as this
+    // PR's review. Status targets and check-run detail URLs must use the
+    // reviewer's known host and name this repo and PR; check runs may instead
+    // carry the PR in `pull_requests`.
+    const advisoryHosts = {
+      "Devin Review": ["app.devin.ai"],
+      "Sourcery review": ["github.com", "sourcery.ai"],
+      CodeRabbit: ["github.com", "app.coderabbit.ai"],
+    };
+    const attributedToPr = (url, context) => {
+      if (typeof url !== "string") return false;
+      try {
+        const parsed = new URL(url);
+        const host = parsed.hostname.toLowerCase();
+        if (!(advisoryHosts[context] ?? []).includes(host)) return false;
+        // GitHub returns the repository with its canonical casing, while some
+        // reviewers link with a lowercase owner/name. Compare case-insensitively.
+        const path = parsed.pathname.toLowerCase();
+        const repository = `${owner}/${name}`.toLowerCase();
+        return path.endsWith(`/${repository}/pull/${pr}`) || path.endsWith(`/${repository}/pulls/${pr}`);
+      } catch { return false; }
+    };
+    const states = new Map();
+    try {
+      const statuses = JSON.parse(
+        gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`])
+      ).flat();
+      for (const item of statuses) {
+        // Statuses are returned newest first; the first entry for a context is
+        // the current one. A later older entry must not overwrite it.
+        if (!advisory.includes(item.context) || states.has(item.context)) continue;
+        states.set(item.context, attributedToPr(item.target_url, item.context) ? item.state : "unattributed");
+      }
+    } catch {
+      for (const context of advisory) if (!states.has(context)) states.set(context, "unavailable");
     }
+    try {
+      const pages = JSON.parse(
+        gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/check-runs?per_page=100&filter=latest`])
+      );
+      const runs = pages.flatMap(page => Array.isArray(page?.check_runs) ? page.check_runs : []);
+      for (const item of runs) {
+        if (!advisory.includes(item.name)) continue;
+        const numbers = Array.isArray(item.pull_requests) ? item.pull_requests.map(entry => entry?.number) : [];
+        // When GitHub reports an explicit PR association, it is authoritative;
+        // the detail URL is only a fallback for runs with no association.
+        const attributed = numbers.length
+          ? numbers.includes(Number(pr))
+          : attributedToPr(item.details_url, item.name);
+        const state = item.status !== "completed" ? "pending" : item.conclusion ?? "unknown";
+        states.set(item.name, attributed ? state : "unattributed");
+      }
+    } catch {
+      for (const context of advisory) if (!states.has(context)) states.set(context, "unavailable");
+    }
+    for (const context of advisory) console.log(`REVIEW_ADVISORY ${context}=${states.get(context) ?? "missing"}`);
 
-    // Re-read after the checks so a head or status advance cannot slip through.
+    // Re-read after the checks so a head or thread advance cannot slip through.
     if (pull().head.sha !== eventSha) fail("PR head advanced while governance checks were running");
-    const latest = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`]))
-      .flat().find(item => item.context === "Devin Review");
-    if (!latest || latest.state !== "success") fail(`Devin Review changed to ${latest?.state ?? "absent"} while checks were running`);
     const latestThreads = readUnresolved(owner, name);
     if (latestThreads.length) fail(`${latestThreads.length} review thread(s) opened while checks were running`);
     if (pull().head.sha !== eventSha) fail("PR head advanced after final checks");
