@@ -24,6 +24,7 @@ Actionable findings and their dispositions are governed by
 - Trusted code: only the script comes from the base revision (`github.event.pull_request.base.sha`). The workflow definition itself is PR-controlled under `pull_request`; a same-repository PR can change the steps. The check is advisory, not a security boundary.
 - Permissions: `contents: read`, `pull-requests: read`, `statuses: read`, `checks: read`. No secrets, no write scopes.
 - Data sources: REST pull request, paginated REST commit statuses, paginated REST check runs, paginated GraphQL review threads.
+- Pagination portability: `gh api --slurp` is not supported on gh 2.46 (verified locally: `unknown flag: --slurp`). The script uses `--paginate` with `--jq '.[]'` / `--jq '.check_runs[]?'` and parses one or more JSON values per line, including pretty-printed objects. Truncated or non-JSON output throws and is reported as `unavailable`; it is never treated as a successful subset.
 - Bot states are printed as `REVIEW_ADVISORY <context>=<state>` for Devin Review, Sourcery and CodeRabbit. They are evidence, not a pass/fail input.
 - The PR head is re-read after all checks; an advance during evaluation fails the check.
 - Exit behavior: a stale head, unresolved thread, or thread opened during the run prints `::error::…` and fails the job. Bot unavailability does not fail it.

@@ -36,6 +36,7 @@ The workflow re-runs on `pull_request` and `pull_request_review` (submitted/dism
 ## Qualification evidence
 
 - Governance script unit tests: `test/governance-review.test.js` covers success, stale head, head advance during the run, unresolved thread, thread opened during the run, pending/skipped, missing status, wrong PR target, wrong repository with the same number, unrelated host, conflicting PR association, case-mismatched repository path, newest-status precedence and advisory API failure.
+- Pagination portability: gh 2.46 rejects `--slurp`; the script paginates with `--paginate` and parses multi-line JSON. The fake gh validates the exact `--jq` filter value, and truncated/non-JSON streams are asserted to fail closed as `unavailable`. Verified on gh 2.46; newer gh versions are not exercised by the suite.
 - Branch route unit test: `test/governance.test.js`.
 - Integration: PR #35 produced `startup_failure` for every Governance run, proving the platform block rather than a rule pass.
 - Post-change integration: see the PR that introduced this document; branch-route/review-closure run on `pull_request` and are advisory.

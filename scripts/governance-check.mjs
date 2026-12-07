@@ -127,7 +127,9 @@ if (mode === "review-closure") {
     }
     try {
       const runs = ghLines([
-        "api", "--paginate", `repos/${repo}/commits/${eventSha}/check-runs?per_page=100&filter=latest`, "--jq", ".check_runs[]",
+        // `[]?` tolerates a page without a check_runs array instead of making
+        // the whole lookup unavailable.
+        "api", "--paginate", `repos/${repo}/commits/${eventSha}/check-runs?per_page=100&filter=latest`, "--jq", ".check_runs[]?",
       ]);
       for (const item of runs) {
         if (!advisory.includes(item.name)) continue;
