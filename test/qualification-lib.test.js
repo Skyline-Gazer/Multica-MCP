@@ -268,7 +268,8 @@ test("tsvCheck enforces header, field count, ids, statuses, null vs missing", ()
   assert.deepEqual(tsvCheck(items, good), { rows: 5 });
   assert.deepEqual(tsvCheck(items, good, ["identifier", "status"], { source: "multica-cloud", view: "compact", observed_at: true }), { rows: 5 });
   assert.throws(() => tsvCheck(items, good, ["identifier", "status"], { source: "other" }), /metadata source/);
-  assert.throws(() => tsvCheck(items, good.replace("2026-01-01T00:00:00.000Z", "not-a-date"), ["identifier", "status"], { observed_at: true }), /not a timestamp/);
+  assert.throws(() => tsvCheck(items, good.replace("2026-01-01T00:00:00.000Z", "not-a-date"), ["identifier", "status"], { observed_at: true }), /not an ISO timestamp/);
+  assert.throws(() => tsvCheck(items, good.replace("2026-01-01T00:00:00.000Z", "January 1, 2026"), ["identifier", "status"], { observed_at: true }), /not an ISO timestamp/);
   const bad = {
     header: good.replace("identifier\tstatus", "id\tstatus"),
     extra: good.replace("A-1\ttodo", "A-1\ttodo\tx"),

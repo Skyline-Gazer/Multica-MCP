@@ -109,7 +109,6 @@ const failing = {
   "tsv-status": ["E2E-02", "TSV"],
   "tsv-duplicate": ["E2E-02", "TSV"],
   "tsv-null": ["E2E-02", "TSV"],
-  "list-missing-fixture": ["E2E-02", "REST"],
   "mcp-offset-ignored": ["E2E-02", "PAGINATION"],
 };
 for (const [fault, [id, transport]] of Object.entries(failing)) {
@@ -121,6 +120,12 @@ for (const [fault, [id, transport]] of Object.entries(failing)) {
     assert.equal(summary.fail, 1, JSON.stringify(summary.results.filter(r => r.status !== "PASS").map(r => r.matrix_id)));
   });
 }
+
+test("matrix runner accepts a project-scoped page without the fixture issue", async () => {
+  const { status, summary } = await matrix(["list-missing-fixture"]);
+  assert.equal(status, 0, JSON.stringify(summary));
+  assert.equal(row(summary, "E2E-02").status, "PASS");
+});
 
 test("matrix runner blocks (not passes) on a persistently moving fixture", async () => {
   const { status, summary } = await matrix(["unstable"]);

@@ -59,11 +59,12 @@ const cases = [
   { id: "NEG-07", name: "foreign issue", fixture: "second_issue_id", status: 403, code: "scope_or_shape_denied", run: async id => request(`/api/v1/issues/${id}`, { headers: { Authorization: `Bearer ${token}` } }) },
   { id: "NEG-08", name: "tampered reference", fixture: "issue_id", status: 400, code: "invalid_reference", run: async id => {
     const comments = await request(`/api/v1/issues/${id}/comments?view=compact&format=json&delivery=reference`, { headers: { Authorization: `Bearer ${token}` } });
-    if (comments.status !== 200) return comments;
+    // A failed issuance must not masquerade as a successful tamper rejection.
+    if (comments.status !== 200) throw new Error(`reference issuance HTTP ${comments.status}; expected 200`);
     const url = JSON.parse(comments.text)?.resource?.url;
-    if (typeof url !== "string") return { status: 0, text: "{}" };
+    if (typeof url !== "string" || !url) throw new Error("reference issuance returned no URL");
     const segments = url.split(".");
-    if (segments.length < 3) return { status: 0, text: "{}" };
+    if (segments.length < 3) throw new Error("reference URL has no signature segment");
     const signature = segments[segments.length - 2];
     segments[segments.length - 2] = (signature[0] === "A" ? "B" : "A") + signature.slice(1);
     const tampered = segments.join(".");

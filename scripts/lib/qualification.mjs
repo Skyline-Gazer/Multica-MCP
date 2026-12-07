@@ -384,7 +384,9 @@ export function tsvCheck(restItems, tsvText, fields = ["identifier", "status"], 
     for (const [key, value] of Object.entries(expected)) {
       const observed = meta.get(key);
       if (value === true) {
-        if (observed === undefined || !Number.isFinite(Date.parse(observed))) throw new Error(`TSV metadata ${key} is missing or not a timestamp`);
+        // Date.parse alone accepts non-ISO strings; require the product's ISO
+        // 8601 UTC shape before accepting the observation timestamp.
+        if (observed === undefined || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(observed) || !Number.isFinite(Date.parse(observed))) throw new Error(`TSV metadata ${key} is missing or not an ISO timestamp`);
       } else if (observed !== value) {
         throw new Error(`TSV metadata ${key} is ${observed ?? "missing"}; expected ${value}`);
       }

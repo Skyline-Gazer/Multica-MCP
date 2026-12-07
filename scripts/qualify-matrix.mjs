@@ -32,7 +32,20 @@ if (!Number.isFinite(retryPauseMs) || retryPauseMs < 0) {
   console.error("QUALIFICATION_BLOCKED invalid QUALIFICATION_RETRY_PAUSE_MS");
   process.exit(EXIT.CONFIG);
 }
-const newClient = () => new QualificationClient({ baseUrl, token, timeoutMs });
+const runAttempt = process.env.GITHUB_RUN_ATTEMPT ? Number(process.env.GITHUB_RUN_ATTEMPT) : null;
+const maxRuntimeMs = Number(process.env.QUALIFICATION_MAX_RUNTIME_MS ?? 0);
+if (!Number.isFinite(maxRuntimeMs) || maxRuntimeMs < 0) {
+  console.error("QUALIFICATION_BLOCKED invalid QUALIFICATION_MAX_RUNTIME_MS");
+  process.exit(EXIT.CONFIG);
+}
+const startedAt = Date.now();
+const deadline = maxRuntimeMs ? startedAt + maxRuntimeMs : null;
+const overBudget = () => deadline !== null && Date.now() >= deadline;
+// Each request may use at most the remaining budget, so a row cannot silently
+// overrun the matrix deadline by a full per-request timeout.
+const remainingTimeout = () => deadline === null ? timeoutMs : Math.max(1, Math.min(timeoutMs, deadline - Date.now()));
+const retryPause = () => deadline === null ? retryPauseMs : Math.max(0, Math.min(retryPauseMs, deadline - Date.now()));
+const newClient = () => new QualificationClient({ baseUrl, token, timeoutMs: remainingTimeout() });
 
 // An interrupted write must not leave a truncated artifact that still parses as
 // a smaller record; rename is atomic within the evidence directory.
@@ -40,12 +53,6 @@ function writeJsonAtomic(path, value) {
   const temporary = `${path}.${process.pid}.tmp`;
   writeFileSync(temporary, JSON.stringify(value, null, 2) + "\n");
   renameSync(temporary, path);
-}
-const runAttempt = process.env.GITHUB_RUN_ATTEMPT ? Number(process.env.GITHUB_RUN_ATTEMPT) : null;
-const maxRuntimeMs = Number(process.env.QUALIFICATION_MAX_RUNTIME_MS ?? 0);
-if (!Number.isFinite(maxRuntimeMs) || maxRuntimeMs < 0) {
-  console.error("QUALIFICATION_BLOCKED invalid QUALIFICATION_MAX_RUNTIME_MS");
-  process.exit(EXIT.CONFIG);
 }
 
 function readFixtures(value) {
@@ -151,9 +158,9 @@ function assertResult(tool, body, fixture) {
     if (tool === "list_issues") {
       const items = listEnvelope(body, { limit: 5, offset: 0 });
       if (fixture.issue_id && items.length === 0) throw new Error("issue list is empty for a project with an issue fixture");
-      // The configured issue must be observable; a non-empty but foreign page
-      // does not prove project-scoped read parity.
-      if (fixture.issue_id && !items.some(record => record?.id?.toLowerCase() === fixture.issue_id.toLowerCase())) throw new Error("issue list does not contain the configured issue fixture");
+      // Do not require first-page membership: a valid project-scoped page may
+      // not include the fixture issue. Project scope is checked below, and the
+      // separate get_issue row proves the fixture's identity.
     }
     if (fixture.project_id && records.some(record => record?.project_id && record.project_id.toLowerCase() !== fixture.project_id.toLowerCase())) throw new Error("list contains a foreign project record");
     return;
@@ -244,7 +251,7 @@ const isBlocked = status => typeof status === "string" && status.startsWith("BLO
 async function semantic(mcp, row, fixture, firstRest, firstMcp) {
   const unordered = UNORDERED_COLLECTION_TOOLS.includes(row.tool);
   return stableCompare({
-    pause: retryPauseMs,
+    pause: retryPause(),
     stableKey: value => value?.data,
     // For explicitly unordered collections, a reordered REST bracket is still a
     // stable fixture; ordered lists keep the order-sensitive comparison.
@@ -269,7 +276,7 @@ const LIST = "/api/v1/issues?view=compact&format=json";
 async function tsvContract(mcp) {
   const restList = async () => listEnvelope(await newClient().rest(`${LIST}&limit=5`), { limit: 5, offset: 0 });
   return stableCompare({
-    pause: retryPauseMs,
+    pause: retryPause(),
     sample: async () => {
       const before = await restList();
       const candidate = await mcp.callToolText("list_issues", { view: "compact", format: "tsv", fields: "identifier,status", limit: 5 });
@@ -289,7 +296,7 @@ async function paginationContract(mcp) {
   const ids = items => items.map(item => String(item.id).toLowerCase());
   const expectedCount = expectedIssueCount;
   return stableCompare({
-    pause: retryPauseMs,
+    pause: retryPause(),
     stableKey: value => JSON.stringify([ids(value.baseline), ids(value.tail)]),
     sample: async () => {
       const before = { baseline: await page(PAGINATION_BASELINE_LIMIT, 0) };
@@ -326,9 +333,8 @@ async function main() {
   }
   const results = [];
   const mcp = newClient();
-  const started = Date.now();
   for (const [index, row] of matrix.entries()) {
-    if (maxRuntimeMs && Date.now() - started > maxRuntimeMs) {
+    if (overBudget()) {
       // Stop issuing requests at the configured budget and report the remainder
       // as blocked, never as passing.
       for (const pending of matrix.slice(index)) {
@@ -342,11 +348,14 @@ async function main() {
     const bodies = {};
     for (const transport of row.transports) {
       if (!fixture) { record(rowResult, { transport, status: "BLOCKED_FIXTURE", reason: "missing fixture" }); continue; }
+      if (overBudget()) { record(rowResult, { transport, status: "BLOCKED_TIME_BUDGET", reason: "matrix runtime budget exhausted" }); continue; }
       try {
         let body;
         if (transport === "REST") body = await executeRest(row, fixture);
         else if (transport === "MCP") {
+          mcp.timeoutMs = remainingTimeout();
           if (!mcp.ready) await mcp.initialize("matrix-runner");
+          mcp.timeoutMs = remainingTimeout();
           body = await executeMcp(mcp, row, fixture);
         } else throw new Error(`unknown transport ${transport}`);
         assertResult(row.tool, body, fixture);
@@ -356,13 +365,21 @@ async function main() {
         record(rowResult, { transport, status: "FAIL", reason: error.message });
       }
     }
-    if (bodies.REST && bodies.MCP) {
+    if (bodies.REST && bodies.MCP && !overBudget()) {
+      mcp.timeoutMs = remainingTimeout();
       const outcome = await semantic(mcp, row, fixture, bodies.REST, bodies.MCP);
       record(rowResult, { transport: "REST/MCP", ...outcome });
+    } else if (bodies.REST && bodies.MCP && overBudget()) {
+      record(rowResult, { transport: "REST/MCP", status: "BLOCKED_TIME_BUDGET", reason: "matrix runtime budget exhausted" });
     }
-    if (row.tool === "list_issues" && bodies.REST && bodies.MCP) {
+    if (row.tool === "list_issues" && bodies.REST && bodies.MCP && !overBudget()) {
+      mcp.timeoutMs = remainingTimeout();
       record(rowResult, { transport: "TSV", ...(await tsvContract(mcp)) });
-      record(rowResult, { transport: "PAGINATION", ...(await paginationContract(mcp)) });
+      if (!overBudget()) record(rowResult, { transport: "PAGINATION", ...(await paginationContract(mcp)) });
+      else record(rowResult, { transport: "PAGINATION", status: "BLOCKED_TIME_BUDGET", reason: "matrix runtime budget exhausted" });
+    } else if (row.tool === "list_issues" && bodies.REST && bodies.MCP && overBudget()) {
+      record(rowResult, { transport: "TSV", status: "BLOCKED_TIME_BUDGET", reason: "matrix runtime budget exhausted" });
+      record(rowResult, { transport: "PAGINATION", status: "BLOCKED_TIME_BUDGET", reason: "matrix runtime budget exhausted" });
     }
     results.push(rowResult);
   }

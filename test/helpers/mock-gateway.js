@@ -199,6 +199,7 @@ export function startMock(faults = new Set(), options = {}) {
     if (name === "list_issues" && args.format === "tsv") {
       let text = TSV;
       if (faults.has("statusless")) text = ["# source\tmultica-cloud", "# observed_at\t2026-01-01T00:00:00.000Z", "# view\tcompact", "# returned_rows\t5", "identifier", ...ISSUES.map(row => row.identifier)].join("\n") + "\n";
+      if (faults.has("list-missing-fixture")) text = TSV.replace("# returned_rows\t5", "# returned_rows\t4").replace("ABC-1\ttodo\n", "");
       if (faults.has("full-page")) text = ["# source\tmultica-cloud", "# observed_at\t2026-01-01T00:00:00.000Z", "# view\tcompact", "# returned_rows\t5", "identifier\tstatus", ...ISSUES.slice(0, 5).map((_, index) => `ABC-${index + 1}\ttodo`)].join("\n") + "\n";
       if (faults.has("tsv-header")) text = text.replace("identifier\tstatus", "id\tstatus");
       if (faults.has("tsv-extra")) text = text.replace("ABC-1\ttodo", "ABC-1\ttodo\textra");
