@@ -101,6 +101,7 @@ jobs:
           QUALIFICATION_TOKEN: ${{ secrets.MCP_ACCESS_TOKEN }}
           QUALIFICATION_FIXTURES: ${{ inputs.fixtures_json }}
           QUALIFICATION_OUTPUT: qualification-results.json
+          QUALIFICATION_MAX_RUNTIME_MS: "900000"
         run: npm run test:matrix
       - name: Controlled negative
         id: negative
@@ -156,6 +157,7 @@ jobs:
         continue-on-error: true
         env:
           QUALIFICATION_EXPECTED_SHA: ${{ github.sha }}
+          QUALIFICATION_EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
           QUALIFICATION_AGGREGATE_OUTPUT: evidence/qualification-aggregate.json
           QUALIFICATION_JOB_RESULTS: ${{ toJSON(needs) }}
         run: node scripts/qualify-aggregate.mjs evidence
@@ -163,13 +165,14 @@ jobs:
         if: always()
         env:
           QUALIFICATION_EXPECTED_SHA: ${{ github.sha }}
+          QUALIFICATION_EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
           QUALIFICATION_AGGREGATE_OUTPUT: evidence/qualification-aggregate.json
           QUALIFICATION_JOB_RESULTS: ${{ toJSON(needs) }}
         run: |
-          if [ ! -s "$QUALIFICATION_AGGREGATE_OUTPUT" ]; then
+          if [ ! -s "$QUALIFICATION_AGGREGATE_OUTPUT" ] || ! jq -e . "$QUALIFICATION_AGGREGATE_OUTPUT" > /dev/null 2>&1; then
             mkdir -p "$(dirname "$QUALIFICATION_AGGREGATE_OUTPUT")"
-            jq -n --arg sha "$QUALIFICATION_EXPECTED_SHA" --argjson jobs "$QUALIFICATION_JOB_RESULTS" \
-              '{generated_at:(now|todate),git_sha:$sha,status:"FAIL",artifacts:[],problems:["aggregate did not produce a record"],jobs:$jobs}' \
+            jq -n --arg sha "$QUALIFICATION_EXPECTED_SHA" --argjson attempt "$QUALIFICATION_EXPECTED_RUN_ATTEMPT" --argjson jobs "$QUALIFICATION_JOB_RESULTS" \
+              '{generated_at:(now|todate),git_sha:$sha,run_attempt:$attempt,status:"FAIL",artifacts:[],problems:["aggregate did not produce a valid record"],jobs:$jobs}' \
               > "$QUALIFICATION_AGGREGATE_OUTPUT"
           fi
       - uses: actions/upload-artifact@v4

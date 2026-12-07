@@ -2,7 +2,7 @@
 // NEG-09: obtain real references, redeem them before expiry over REST and MCP,
 // wait for the product TTL, then require the gateway's expired_reference
 // classification on both transports. Never writes signed URLs to evidence.
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { QualificationClient, QualificationError, resolveGateway } from "./lib/qualification.mjs";
 
 const EXIT = { PASS: 0, FAIL: 1, CONFIG: 2 };
@@ -11,11 +11,13 @@ const timeoutMs = Number(process.env.QUALIFICATION_TIMEOUT_MS ?? 15000);
 const output = process.env.QUALIFICATION_EXPIRED_OUTPUT ?? "expired-reference.json";
 const graceMs = Number(process.env.QUALIFICATION_EXPIRY_GRACE_MS ?? 10000);
 const maxWaitMs = Number(process.env.QUALIFICATION_MAX_WAIT_MS ?? 960000);
-const evidence = { id: "NEG-09", name: "expired reference", generated_at: null, git_sha: process.env.GITHUB_SHA ?? null, status: "FAIL" };
+const evidence = { id: "NEG-09", name: "expired reference", generated_at: null, git_sha: process.env.GITHUB_SHA ?? null, run_attempt: process.env.GITHUB_RUN_ATTEMPT ?? null, status: "FAIL" };
 
 function finish(status, reason, code) {
   Object.assign(evidence, { generated_at: new Date().toISOString(), status, ...(reason ? { reason } : {}) });
-  writeFileSync(output, JSON.stringify(evidence, null, 2) + "\n");
+  const temporary = `${output}.${process.pid}.tmp`;
+  writeFileSync(temporary, JSON.stringify(evidence, null, 2) + "\n");
+  renameSync(temporary, output);
   console[code ? "error" : "log"](`EXPIRED_${status}${reason ? " " + reason : ""}`);
   process.exit(code);
 }
