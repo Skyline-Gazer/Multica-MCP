@@ -81,7 +81,7 @@ curl -fsS -H "Authorization: Bearer $MCP_ACCESS_TOKEN" \
 | /api/v1/diagnostics | Authenticated local configuration checks (no upstream call) |
 | /openapi.json | Authenticated OpenAPI 3.1 description |
 
-REST defaults to `view=compact` (allowlisted scalar fields, strings capped at 1,000 characters; project progress additionally keeps sanitized scalar `segments`/`trend` breakdowns). Use `fields=id,title,status` where those fields are allowed. `view=full` explicitly requests the redacted upstream response; it cannot be combined with `fields`. The snapshot is compact only and reports counts for the **returned page**, never project-wide totals. Unknown query parameters and duplicate keys are rejected. List endpoints accept limit 1–50 and offset 0–100,000. Issue-list pagination behavior is qualified for the recorded fixture set; pagination behavior for other list endpoints and upstream pagination edge semantics remain unverified. Compact projections may fail closed on unknown upstream response shapes. Full responses may contain sensitive data even after redaction. Use full view for complete long comments rather than treating compact previews as complete review evidence. The active-task `tasks` array is projected without collapsing multiple tasks; full view preserves the upstream envelope.
+REST defaults to `view=compact` (allowlisted scalar fields, strings capped at 1,000 characters; project progress additionally keeps sanitized scalar `segments`/`trend` breakdowns). Use `fields=id,title,status` where those fields are allowed. `view=full` explicitly requests the redacted upstream response; it cannot be combined with `fields`. The snapshot is compact only and reports counts for the **returned page**, never project-wide totals. Unknown query parameters and duplicate keys are rejected. List endpoints accept limit 1–50 and offset 0–100,000. REST issue-list pagination behavior, including a nonzero offset, is qualified for the recorded fixture set; MCP issue-list offset handling, pagination behavior for other list endpoints and upstream pagination edge semantics remain unverified. Compact projections may fail closed on unknown upstream response shapes. Full responses may contain sensitive data even after redaction. Use full view for complete long comments rather than treating compact previews as complete review evidence. The active-task `tasks` array is projected without collapsing multiple tasks; full view preserves the upstream envelope.
 
 The OpenAPI document contains supported parameters and operation IDs; provide credentials through your client's secret store. The API does not support writes or arbitrary upstream proxying. REST calls avoid MCP tool discovery overhead, but actual model-token savings depend primarily on returned data and client behavior; no measured savings are claimed.
 
@@ -254,9 +254,9 @@ See [SECURITY.md](SECURITY.md) for reporting and deployment boundaries.
 - [x] Format negotiation and stateless authenticated reference delivery
 - [x] Live ChatGPT project, compact TSV issue list and empty active-task reads
 - [x] Isolated deployed qualification Worker: consolidated REST/MCP matrix, negative, controlled-negative and expired-reference checks (run 47663845405; fixture-scoped)
-- [ ] Other clients, populated active tasks and complete upstream pagination edge qualification
+- [ ] Other clients, populated active tasks, MCP issue-list offsets, comment-thread structure/completeness and complete upstream pagination edge qualification
 - [x] Committed dependency lockfile and reproducible `npm ci` install
-- [x] Live API, pagination and thread validation for the recorded qualification fixtures (not production acceptance)
+- [x] Live API, REST issue-list pagination and comment-response validation for the recorded qualification fixtures (not production acceptance)
 - [ ] End-to-end production Worker / client interoperability tests
 - [x] Optional external OAuth resource server with owner/scope pinning
 - [x] Auth0 + ChatGPT authorization and initial live reads (single-owner deployment)
