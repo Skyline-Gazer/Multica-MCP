@@ -65,13 +65,45 @@ if (mode === "review-closure") {
     // Record what the current head actually reports; pending, skipped, neutral
     // or missing results are never approval, but they do not fail this check.
     // The native ruleset remains the authoritative merge gate (test + threads).
-    const statuses = JSON.parse(
-      gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`])
-    ).flat();
-    for (const context of ["Devin Review", "Sourcery review", "CodeRabbit"]) {
-      const item = statuses.find(entry => entry.context === context);
-      console.log(`REVIEW_ADVISORY ${context}=${item?.state ?? "missing"}`);
+    const advisory = ["Devin Review", "Sourcery review", "CodeRabbit"];
+    // Evidence attached to another PR or repository must not be reported as this
+    // PR's review. Status targets and check-run detail URLs must name this repo
+    // and PR; check runs may instead carry the PR in `pull_requests`.
+    const attributedToPr = url => {
+      if (typeof url !== "string") return false;
+      try {
+        const path = new URL(url).pathname;
+        return path.endsWith(`/${owner}/${name}/pull/${pr}`) || path.endsWith(`/${owner}/${name}/pulls/${pr}`);
+      } catch { return false; }
+    };
+    const states = new Map();
+    try {
+      const statuses = JSON.parse(
+        gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`])
+      ).flat();
+      for (const item of statuses) {
+        if (!advisory.includes(item.context)) continue;
+        states.set(item.context, attributedToPr(item.target_url) ? item.state : "unattributed");
+      }
+    } catch {
+      for (const context of advisory) if (!states.has(context)) states.set(context, "unavailable");
     }
+    try {
+      const pages = JSON.parse(
+        gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/check-runs?per_page=100&filter=latest`])
+      );
+      const runs = pages.flatMap(page => Array.isArray(page?.check_runs) ? page.check_runs : []);
+      for (const item of runs) {
+        if (!advisory.includes(item.name)) continue;
+        const numbers = Array.isArray(item.pull_requests) ? item.pull_requests.map(entry => entry?.number) : [];
+        const attributed = numbers.includes(Number(pr)) || attributedToPr(item.details_url);
+        const state = item.status !== "completed" ? "pending" : item.conclusion ?? "unknown";
+        states.set(item.name, attributed ? state : "unattributed");
+      }
+    } catch {
+      for (const context of advisory) if (!states.has(context)) states.set(context, "unavailable");
+    }
+    for (const context of advisory) console.log(`REVIEW_ADVISORY ${context}=${states.get(context) ?? "missing"}`);
 
     // Re-read after the checks so a head or thread advance cannot slip through.
     if (pull().head.sha !== eventSha) fail("PR head advanced while governance checks were running");
