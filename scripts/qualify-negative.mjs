@@ -20,7 +20,7 @@ if (!base || !token) { console.error("NEGATIVE_BLOCKED missing QUALIFICATION_BAS
 let parsedBase;
 try { parsedBase = resolveGateway(base); } catch (error) { console.error(`NEGATIVE_BLOCKED ${error.message}`); process.exit(EXIT.CONFIG); }
 if (!Number.isFinite(timeout) || timeout <= 0) { console.error("NEGATIVE_BLOCKED invalid QUALIFICATION_TIMEOUT_MS"); process.exit(EXIT.CONFIG); }
-const runAttempt = process.env.GITHUB_RUN_ATTEMPT ?? null;
+const runAttempt = process.env.GITHUB_RUN_ATTEMPT ? Number(process.env.GITHUB_RUN_ATTEMPT) : null;
 
 // Foreign fixtures must be well-formed and distinct from the configured scope.
 // Existence cannot be proven through a denying gateway; the operator attests it,

@@ -41,7 +41,7 @@ function writeJsonAtomic(path, value) {
   writeFileSync(temporary, JSON.stringify(value, null, 2) + "\n");
   renameSync(temporary, path);
 }
-const runAttempt = process.env.GITHUB_RUN_ATTEMPT ?? null;
+const runAttempt = process.env.GITHUB_RUN_ATTEMPT ? Number(process.env.GITHUB_RUN_ATTEMPT) : null;
 const maxRuntimeMs = Number(process.env.QUALIFICATION_MAX_RUNTIME_MS ?? 0);
 if (!Number.isFinite(maxRuntimeMs) || maxRuntimeMs < 0) {
   console.error("QUALIFICATION_BLOCKED invalid QUALIFICATION_MAX_RUNTIME_MS");

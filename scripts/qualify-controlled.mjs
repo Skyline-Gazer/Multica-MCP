@@ -145,7 +145,7 @@ await run("NEG-12h", "credential-bearing MCP server URL sanitization", {
   for (const marker of ["syn-user", "syn-pass-marker", "syn-query-marker", "tokenpath", "frag"]) assert.ok(!text.includes(marker), marker);
 });
 
-const summary = { generated_at: new Date().toISOString(), git_sha: process.env.GITHUB_SHA ?? null, run_attempt: process.env.GITHUB_RUN_ATTEMPT ?? null, evidence: "controlled_runtime_synthetic_upstream", pass: results.filter(r => r.status === "PASS").length, fail: results.filter(r => r.status === "FAIL").length, results };
+const summary = { generated_at: new Date().toISOString(), git_sha: process.env.GITHUB_SHA ?? null, run_attempt: process.env.GITHUB_RUN_ATTEMPT ? Number(process.env.GITHUB_RUN_ATTEMPT) : null, evidence: "controlled_runtime_synthetic_upstream", pass: results.filter(r => r.status === "PASS").length, fail: results.filter(r => r.status === "FAIL").length, results };
 const output = process.env.QUALIFICATION_CONTROLLED_OUTPUT ?? "controlled-negative.json";
 const temporary = `${output}.${process.pid}.tmp`;
 writeFileSync(temporary, JSON.stringify(summary, null, 2) + "\n");

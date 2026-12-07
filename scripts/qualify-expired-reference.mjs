@@ -11,7 +11,7 @@ const timeoutMs = Number(process.env.QUALIFICATION_TIMEOUT_MS ?? 15000);
 const output = process.env.QUALIFICATION_EXPIRED_OUTPUT ?? "expired-reference.json";
 const graceMs = Number(process.env.QUALIFICATION_EXPIRY_GRACE_MS ?? 10000);
 const maxWaitMs = Number(process.env.QUALIFICATION_MAX_WAIT_MS ?? 960000);
-const evidence = { id: "NEG-09", name: "expired reference", generated_at: null, git_sha: process.env.GITHUB_SHA ?? null, run_attempt: process.env.GITHUB_RUN_ATTEMPT ?? null, status: "FAIL" };
+const evidence = { id: "NEG-09", name: "expired reference", generated_at: null, git_sha: process.env.GITHUB_SHA ?? null, run_attempt: process.env.GITHUB_RUN_ATTEMPT ? Number(process.env.GITHUB_RUN_ATTEMPT) : null, status: "FAIL" };
 
 function finish(status, reason, code) {
   Object.assign(evidence, { generated_at: new Date().toISOString(), status, ...(reason ? { reason } : {}) });
