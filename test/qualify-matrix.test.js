@@ -48,6 +48,22 @@ test("matrix runner rejects malformed fixture ids", () => {
   assert.equal(result.status, 2);
 });
 
+test("negative and expired runners reject malformed path fixtures as configuration errors", () => {
+  const dir = mkdtempSync(join(tmpdir(), "fixture-"));
+  const bad = JSON.stringify({ ...fixtures, issue_id: "../projects" });
+  for (const [script, key] of [
+    ["scripts/qualify-negative.mjs", "QUALIFICATION_NEGATIVE_OUTPUT"],
+    ["scripts/qualify-expired-reference.mjs", "QUALIFICATION_EXPIRED_OUTPUT"],
+  ]) {
+    const result = spawnSync(process.execPath, [script], {
+      encoding: "utf8",
+      env: { ...process.env, QUALIFICATION_BASE_URL: "http://127.0.0.1:1", QUALIFICATION_TOKEN: token, QUALIFICATION_FIXTURES: bad, [key]: join(dir, `${key}.json`) },
+    });
+    assert.equal(result.status, 2, `${script}: ${result.stdout}${result.stderr}`);
+    assert.match(result.stderr + result.stdout, /issue_id must be a UUID/);
+  }
+});
+
 function run(script, port, extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), "runner-"));
   const output = join(dir, "out.json");
@@ -125,6 +141,13 @@ test("matrix runner accepts a project-scoped page without the fixture issue", as
   const { status, summary } = await matrix(["list-missing-fixture"]);
   assert.equal(status, 0, JSON.stringify(summary));
   assert.equal(row(summary, "E2E-02").status, "PASS");
+});
+
+test("matrix runner fails an empty list for a configured issue fixture", async () => {
+  const { status, summary } = await matrix(["empty-list"]);
+  assert.equal(status, 1, JSON.stringify(summary));
+  assert.equal(check(summary, "E2E-02", "REST").status, "FAIL");
+  assert.match(check(summary, "E2E-02", "REST").reason, /issue list is empty/);
 });
 
 test("matrix runner blocks (not passes) on a persistently moving fixture", async () => {

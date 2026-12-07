@@ -121,6 +121,17 @@ test("client: timeout, redirect, cross-origin and session rejection are distinct
   } finally { await close(server); }
 });
 
+test("client: a timeout provider is evaluated for every request", async () => {
+  const { server, url } = await serve((req, res) => { if (req.url === "/hang") return; res.writeHead(404); res.end(); });
+  try {
+    let ms = 20;
+    const c = new QualificationClient({ baseUrl: url, token: "t", timeoutMs: () => ms });
+    await assert.rejects(c.rest("/hang"), /timed out after 20ms/);
+    ms = 80;
+    await assert.rejects(c.rest("/hang"), /timed out after 80ms/);
+  } finally { await close(server); }
+});
+
 test("MCP client: duplicate ids, inexact media types and oversized bodies are rejected", async () => {
   const payload = JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-11-25" } });
   {
@@ -334,6 +345,8 @@ test("validateEvidence passes only a complete, consistent record", () => {
     expiredMcpNotError: e => { e.expired.post_expiry.mcp_is_error = false; },
     expiredMcpErrorFlagMissing: e => { delete e.expired.post_expiry.mcp_is_error; },
     planOnly: e => { e.results.plan_only = true; },
+    // An empty matrix must never qualify: zero rows would make every count vacuously complete.
+    emptyMatrix: e => { e.matrix = []; e.results.results = []; },
   };
   for (const [name, mutate] of Object.entries(mutations)) {
     const e = evidence();
@@ -355,6 +368,8 @@ test("readMatrix rejects rows with no or unknown transports", () => {
   assert.deepEqual(readMatrix(`${header}\nE2E-01\tlist_projects\t/api/v1/projects\tREST,MCP`)[0].transports, ["REST", "MCP"]);
   assert.throws(() => readMatrix(`${header}\nE2E-01\tlist_projects\t/api/v1/projects\t`), /no transports/);
   assert.throws(() => readMatrix(`${header}\nE2E-01\tlist_projects\t/api/v1/projects\tREST,GRPC`), /unknown transport/);
+  assert.throws(() => readMatrix(""), /no data rows/);
+  assert.throws(() => readMatrix(`${header}\n`), /no data rows/);
 });
 
 // Drift guard: the independently specified contract must agree with src/delivery.js.
