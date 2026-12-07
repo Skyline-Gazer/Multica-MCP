@@ -32,12 +32,27 @@ function fixture(mode) {
   writeFileSync(join(dir, "threads.json"), JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: threads } } } } }));
   writeFileSync(join(dir, "threads-late.json"), JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: late } } } } }));
   const encode = (values, pretty) => values.map(value => JSON.stringify(value, null, pretty ? 2 : 0)).join("\n");
-  writeFileSync(join(dir, "statuses.jsonl"), encode(statuses, mode === "multiline"));
+  // Deliberately malformed streams prove the parser fails closed.
+  const rawStatuses = mode === "truncated"
+    ? '{"context":"Devin Review","state":"success"}\n{"context":'
+    : mode === "non-json" ? "not json" : null;
+  writeFileSync(join(dir, "statuses.jsonl"), rawStatuses ?? encode(statuses, mode === "multiline"));
   writeFileSync(join(dir, "check-runs.jsonl"), encode(checkRuns, mode === "multiline"));
   const gh = join(dir, "gh");
-  // The fake gh rejects --slurp, requires --paginate/--jq, and does not depend
-  // on a standalone jq binary: the fixtures already hold the filtered values.
-  const requireArg = (needle, label) => `if ! printf '%s' "$*" | grep -qF -- '${needle}'; then echo 'missing ${label}' >&2; exit 1; fi`;
+  // The fake gh rejects --slurp and validates the exact value following
+  // --jq/-q. A substring match would let a wrong filter (for example
+  // ".[] | .state") pass with pre-filtered fixtures. Only shell built-ins are
+  // used, so the fake does not depend on jq or grep.
+  const requireJq = expected => `
+    paginate=0; jq=""; prev=""
+    for a in "$@"; do
+      [ "$a" = "--paginate" ] && paginate=1
+      case "$prev" in --jq|-q) jq="$a" ;; esac
+      prev="$a"
+    done
+    [ "$paginate" = 1 ] || { echo 'missing --paginate' >&2; exit 1; }
+    [ "$jq" = '${expected}' ] || { echo "wrong jq filter: $jq" >&2; exit 1; }
+  `;
   writeFileSync(gh, `#!/bin/sh
 case "$*" in
   *--slurp*) echo 'unknown flag: --slurp' >&2; exit 1 ;;
@@ -45,15 +60,11 @@ case "$*" in
     if [ -f "${dir}/count" ]; then cat "${dir}/threads-late.json"; else touch "${dir}/count"; cat "${dir}/threads.json"; fi ;;
   *statuses*)
     if [ "${mode}" = "api-error" ]; then echo 'api unavailable' >&2; exit 1; fi
-    ${requireArg("--paginate", "--paginate")}
-    ${requireArg("--jq", "--jq")}
-    ${requireArg(".[]", "statuses jq filter")}
+    ${requireJq(".[]")}
     cat "${dir}/statuses.jsonl" ;;
   *check-runs*)
     if [ "${mode}" = "api-error" ]; then echo 'api unavailable' >&2; exit 1; fi
-    ${requireArg("--paginate", "--paginate")}
-    ${requireArg("--jq", "--jq")}
-    ${requireArg(".check_runs[]", "check-runs jq filter")}
+    ${requireJq(".check_runs[]?")}
     cat "${dir}/check-runs.jsonl" ;;
   *pulls/1*)
     if [ "${mode}" = "head-race" ]; then
@@ -121,10 +132,21 @@ test("the newest commit status wins over an older pending status", () => {
   assert.match(result.stdout, /REVIEW_ADVISORY Devin Review=success/);
 });
 
-test("multi-line JSON output is parsed", () => {
+test("multi-line JSON output is parsed for every advisory source", () => {
   const result = run("multiline");
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /REVIEW_ADVISORY Devin Review=success/);
+  assert.match(result.stdout, /REVIEW_ADVISORY Sourcery review=success/);
+  assert.match(result.stdout, /REVIEW_ADVISORY CodeRabbit=skipped/);
+});
+
+test("incomplete or non-JSON advisory output fails closed as unavailable", () => {
+  for (const mode of ["truncated", "non-json"]) {
+    const result = run(mode);
+    assert.equal(result.status, 0, `${mode}: ${result.stdout}${result.stderr}`);
+    assert.match(result.stdout, /REVIEW_ADVISORY Devin Review=unavailable/, mode);
+    assert.match(result.stdout, /GOVERNANCE_PASS/, mode);
+  }
 });
 
 test("advisory API failures are reported without stopping structural checks", () => {
