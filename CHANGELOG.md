@@ -21,8 +21,9 @@ as part of this record.
   disabled.
 - Fail-closed configuration and scope checks; bounded responses; known
   credential-field and configured-secret redaction. Compact projections reject
-  unsupported shapes; full view does not validate every upstream response
-  shape.
+  unsupported primary shapes, though some derived previews fall back to an
+  empty object. Full-view payloads are largely passed through, but list
+  responses still pass endpoint-specific envelope checks.
 - Consolidated qualification harness: shared client, operation-specific
   ordering, bounded stable comparisons, REST issue-list pagination contract,
   controlled-negative runtime checks and signed-reference expiry verification.
