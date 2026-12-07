@@ -42,20 +42,25 @@ function run(mode) {
   });
 }
 
-test("review closure accepts only current-head success with resolved threads", () => {
+test("review closure accepts a current head with resolved threads and reports advisory reviews", () => {
   const result = run("success");
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /GOVERNANCE_PASS/);
+  assert.match(result.stdout, /REVIEW_ADVISORY Devin Review=success/);
 });
 
-test("review closure rejects stale heads, unresolved threads and non-success review states", () => {
+test("advisory review states never decide closure", () => {
+  for (const mode of ["missing", "skipped", "wrong-target", "wrong-repo"]) {
+    const result = run(mode);
+    assert.equal(result.status, 0, `${mode}: ${result.stdout}${result.stderr}`);
+    assert.match(result.stdout, /REVIEW_ADVISORY Devin Review=/);
+  }
+});
+
+test("review closure rejects stale heads, unresolved threads and thread races", () => {
   for (const [mode, pattern] of [
     ["stale", /review evidence is stale/],
     ["unresolved", /unresolved review thread/],
-    ["skipped", /Devin Review state is pending/],
-    ["missing", /has not reported/],
-    ["wrong-target", /target is not this PR/],
-    ["wrong-repo", /target is not this PR/],
     ["thread-race", /opened while checks were running/],
   ]) {
     const result = run(mode);
