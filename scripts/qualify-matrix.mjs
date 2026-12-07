@@ -244,6 +244,13 @@ function record(row, check) {
   if ((rank[check.status] ?? 3) > (rank[row.status] ?? 0)) row.status = check.status;
 }
 const isBlocked = status => typeof status === "string" && status.startsWith("BLOCKED");
+// A request cut short because the shared matrix deadline expired is a budget
+// block, not a product failure. A genuine per-request timeout (deadline still
+// in the future) stays FAIL.
+const budgetCut = error => deadline !== null && error?.kind === "timeout" && overBudget();
+const budgetOutcome = outcome => outcome?.status === "FAIL" && budgetCut(outcome)
+  ? { ...outcome, status: "BLOCKED_TIME_BUDGET", reason: "matrix runtime budget exhausted during request" }
+  : outcome;
 
 // Cross-transport semantic parity: REST read, MCP read, REST read again. Only a
 // stable REST bracket can decide PASS/FAIL; a moving fixture is retried and then
@@ -362,20 +369,21 @@ async function main() {
         bodies[transport] = body;
         record(rowResult, { transport, status: "PASS" });
       } catch (error) {
-        record(rowResult, { transport, status: "FAIL", reason: error.message });
+        if (budgetCut(error)) record(rowResult, { transport, status: "BLOCKED_TIME_BUDGET", reason: "matrix runtime budget exhausted during request" });
+        else record(rowResult, { transport, status: "FAIL", reason: error.message });
       }
     }
     if (bodies.REST && bodies.MCP && !overBudget()) {
       mcp.timeoutMs = remainingTimeout();
-      const outcome = await semantic(mcp, row, fixture, bodies.REST, bodies.MCP);
+      const outcome = budgetOutcome(await semantic(mcp, row, fixture, bodies.REST, bodies.MCP));
       record(rowResult, { transport: "REST/MCP", ...outcome });
     } else if (bodies.REST && bodies.MCP && overBudget()) {
       record(rowResult, { transport: "REST/MCP", status: "BLOCKED_TIME_BUDGET", reason: "matrix runtime budget exhausted" });
     }
     if (row.tool === "list_issues" && bodies.REST && bodies.MCP && !overBudget()) {
       mcp.timeoutMs = remainingTimeout();
-      record(rowResult, { transport: "TSV", ...(await tsvContract(mcp)) });
-      if (!overBudget()) record(rowResult, { transport: "PAGINATION", ...(await paginationContract(mcp)) });
+      record(rowResult, { transport: "TSV", ...budgetOutcome(await tsvContract(mcp)) });
+      if (!overBudget()) record(rowResult, { transport: "PAGINATION", ...budgetOutcome(await paginationContract(mcp)) });
       else record(rowResult, { transport: "PAGINATION", status: "BLOCKED_TIME_BUDGET", reason: "matrix runtime budget exhausted" });
     } else if (row.tool === "list_issues" && bodies.REST && bodies.MCP && overBudget()) {
       record(rowResult, { transport: "TSV", status: "BLOCKED_TIME_BUDGET", reason: "matrix runtime budget exhausted" });
