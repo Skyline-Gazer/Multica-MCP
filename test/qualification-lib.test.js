@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { QualificationClient, QualificationError, resolveGateway, parseSse, canonical, sameData, sameDataSet, stableCompare, semanticCheck, listEnvelope, paginationCheck, expectedTsvCell, tsvCheck, validateEvidence, CONTROLLED_IDS } from "../scripts/lib/qualification.mjs";
+import { QualificationClient, QualificationError, resolveGateway, parseSse, canonical, sameData, sameDataSet, stableCompare, semanticCheck, listEnvelope, paginationCheck, expectedTsvCell, tsvCheck, validateEvidence, readMatrix, CONTROLLED_IDS } from "../scripts/lib/qualification.mjs";
 
 // ---------- G1: gateway validation and MCP client ----------
 
@@ -10,7 +10,7 @@ test("gateway: pinned qualification host, loopback HTTP, no remote ports", () =>
   assert.equal(resolveGateway("https://multica-mcp-qualification.r7a.workers.dev/").hostname, "multica-mcp-qualification.r7a.workers.dev");
   assert.equal(resolveGateway("http://127.0.0.1:8787").port, "8787");
   assert.equal(resolveGateway("http://localhost:8787").port, "8787");
-  for (const bad of ["", "not a url", "http://multica-mcp-qualification.r7a.workers.dev", "https://multica-mcp.r7a.workers.dev", "https://multica-mcp-qualification.attacker.workers.dev", "https://multica-mcp-qualification.test.workers.dev", "https://multica-mcp-qualification.r7a.workers.dev:8443", "https://evil.example", "ftp://127.0.0.1", "https://u:p@multica-mcp-qualification.r7a.workers.dev", "http://127.0.0.1.evil.example"]) {
+  for (const bad of ["", "not a url", "http://multica-mcp-qualification.r7a.workers.dev", "https://multica-mcp.r7a.workers.dev", "https://multica-mcp-qualification.attacker.workers.dev", "https://multica-mcp-qualification.test.workers.dev", "https://multica-mcp-qualification.r7a.workers.dev:8443", "https://multica-mcp-qualification.r7a.workers.dev/prefix", "https://evil.example", "ftp://127.0.0.1", "https://u:p@multica-mcp-qualification.r7a.workers.dev", "http://127.0.0.1.evil.example"]) {
     assert.throws(() => resolveGateway(bad), QualificationError, bad);
   }
 });
@@ -24,6 +24,7 @@ test("SSE parser: blank-line termination, CRLF/CR/LF, multi-line data, event nam
   assert.deepEqual(parseSse("data: tail-without-blank-line"), []);
   assert.deepEqual(parseSse("data: tail\n"), []);
   assert.deepEqual(parseSse("data: tail\n\n"), [{ event: "message", data: "tail" }]);
+  assert.deepEqual(parseSse("﻿data: {\"bom\":1}\n\n"), [{ event: "message", data: "{\"bom\":1}" }]);
 });
 
 function serve(handler) {
@@ -60,7 +61,7 @@ test("MCP client: SSE and JSON, session + protocol + Accept on every request, ra
       await c.initialize();
       const raw = await c.callToolRaw("fetch_resource", { url: "/x" });
       assert.equal(raw.isError, true);
-      assert.match(raw.content[0].text, /expired_reference/);
+      assert.equal(raw.content[0].text, "{\"error\":\"expired_reference\"}");
       await kind(c.callToolText("fetch_resource", { url: "/x" }), "tool");
       assert.equal(seen.length, 4);
       for (const { headers } of seen) assert.equal(headers.accept, "application/json, text/event-stream");
@@ -115,10 +116,51 @@ test("client: timeout, redirect, cross-origin and session rejection are distinct
     c.session = "stale";
     c.ready = true;
     await kind(c.callToolRaw("x", {}), "session");
+    assert.equal(c.session, null);
+    assert.equal(c.ready, false);
   } finally { await close(server); }
 });
 
-// ---------- G2: semantic comparison ----------
+test("client: a timeout provider is evaluated for every request", async () => {
+  const { server, url } = await serve((req, res) => { if (req.url === "/hang") return; res.writeHead(404); res.end(); });
+  try {
+    let ms = 20;
+    const c = new QualificationClient({ baseUrl: url, token: "t", timeoutMs: () => ms });
+    await assert.rejects(c.rest("/hang"), /timed out after 20ms/);
+    ms = 80;
+    await assert.rejects(c.rest("/hang"), /timed out after 80ms/);
+  } finally { await close(server); }
+});
+
+test("MCP client: duplicate ids, inexact media types and oversized bodies are rejected", async () => {
+  const payload = JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-11-25" } });
+  {
+    const { server, url } = await serve((req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.end(`event: message\ndata: ${payload}\n\nevent: message\ndata: ${payload}\n\n`);
+    });
+    try { await kind(client(url).initialize(), "malformed"); } finally { await close(server); }
+  }
+  for (const contentType of ["application/jsonp", "text/event-stream-extra", "text/plain"]) {
+    const { server, url } = await serve((req, res) => {
+      res.writeHead(200, { "content-type": contentType });
+      res.end(payload);
+    });
+    try { await kind(client(url).initialize(), "malformed"); } finally { await close(server); }
+  }
+  {
+    const { server, url } = await serve((req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-11-25", pad: "x".repeat(4096) } }));
+    });
+    try {
+      const bounded = new QualificationClient({ baseUrl: url, token: "t", timeoutMs: 2000, maxResponseBytes: 64 });
+      await kind(bounded.initialize(), "transport");
+    } finally { await close(server); }
+  }
+});
+
+
 
 test("canonical comparison keeps URLs, cursors and ordered array order; only explicit sets ignore order", () => {
   assert.ok(sameData({ a: 1, b: { c: 2, d: 3 } }, { b: { d: 3, c: 2 }, a: 1 }));
@@ -130,6 +172,10 @@ test("canonical comparison keeps URLs, cursors and ordered array order; only exp
   assert.ok(sameDataSet([{ id: 1 }, { id: 2 }], [{ id: 2 }, { id: 1 }]));
   assert.ok(!sameDataSet({ url: "https://a.example" }, { url: "https://b.example" }));
   assert.ok(!sameDataSet({ next_cursor: "c1" }, { next_cursor: "c2" }));
+  // The relationship collection is a set, but arrays nested inside its records
+  // keep their meaningful order.
+  assert.ok(sameDataSet([{ id: 1, labels: ["a", "b"] }, { id: 2 }], [{ id: 2 }, { id: 1, labels: ["a", "b"] }]));
+  assert.ok(!sameDataSet([{ id: 1, labels: ["a", "b"] }], [{ id: 1, labels: ["b", "a"] }]));
   assert.deepEqual(Object.keys(canonical({ z: 1, a: 1 })), ["a", "z"]);
 });
 
@@ -141,6 +187,12 @@ test("stableCompare rejects invalid retry timing", async () => {
     );
   }
 });
+
+test("stableCompare preserves a sample failure kind", async () => {
+  const result = await stableCompare({ pause: 0, sample: async () => { throw new QualificationError("timeout", "slow"); }, check: () => {} });
+  assert.deepEqual([result.status, result.kind], ["FAIL", "timeout"]);
+});
+
 
 test("stableCompare uses the unordered comparator for explicit sets", async () => {
   let n = 0;
@@ -174,7 +226,7 @@ test("stableCompare: reproducible mismatch FAILs, moving fixture retries then BL
 // ---------- G3: pagination ----------
 
 const item = n => ({ id: `id-${n}` });
-const env = (items, limit, offset, extra = {}) => ({ data: { items, limit, offset, returned: items.length, ...extra } });
+const env = (items, limit, offset, extra = {}) => ({ data: { items, limit, offset, returned: items.length, pagination: "upstream completeness unverified", ...extra } });
 
 test("listEnvelope rejects missing, malformed and oversized envelopes", () => {
   assert.deepEqual(listEnvelope(env([item(1)], 1, 0), { limit: 1, offset: 0 }), [item(1)]);
@@ -182,8 +234,9 @@ test("listEnvelope rejects missing, malformed and oversized envelopes", () => {
   assert.throws(() => listEnvelope({ data: { records: [] } }, { limit: 1, offset: 0 }), /items/);
   assert.throws(() => listEnvelope({}, { limit: 1, offset: 0 }), /data object/);
   assert.throws(() => listEnvelope(env([item(1)], 1, 0), { limit: 1, offset: 1 }), /limit\/offset/);
-  assert.throws(() => listEnvelope({ data: { items: [item(1), item(2)], limit: 1, offset: 0, returned: 2 } }, { limit: 1, offset: 0 }), /exceeds/);
-  assert.throws(() => listEnvelope({ data: { items: [item(1)], limit: 1, offset: 0, returned: 2 } }, { limit: 1, offset: 0 }), /returned/);
+  assert.throws(() => listEnvelope({ data: { items: [item(1), item(2)], limit: 1, offset: 0, returned: 2, pagination: "x" } }, { limit: 1, offset: 0 }), /exceeds/);
+  assert.throws(() => listEnvelope({ data: { items: [item(1)], limit: 1, offset: 0, returned: 2, pagination: "x" } }, { limit: 1, offset: 0 }), /returned/);
+  assert.throws(() => listEnvelope({ data: { items: [item(1)], limit: 1, offset: 0, returned: 1 } }, { limit: 1, offset: 0 }), /pagination/);
 });
 
 test("paginationCheck: positions, repeats, full-page boundary and completeness", () => {
@@ -209,6 +262,8 @@ test("paginationCheck: positions, repeats, full-page boundary and completeness",
   assert.deepEqual(paginationCheck(full, { page0: [item(0)], page1: [item(1)], tail: [item(50)] }, { expectedCount: 51 }), { baseline_count: 50, tail: "NONEMPTY", completeness: "PARTIAL_INVENTORY" });
   assert.throws(() => paginationCheck(full, { page0: [item(0)], page1: [item(1)], tail: [] }, { expectedCount: 51 }), /page after 50 is empty/);
   assert.throws(() => paginationCheck(base, { page0: [item(1)], page1: [item(2)], tail: [item(9)] }, { expectedCount: 51 }), /expected a full page of 50/);
+  // UUID casing is not part of identity.
+  assert.deepEqual(paginationCheck([{ id: "ABC" }, { id: "DEF" }, { id: "GHI" }], { page0: [{ id: "abc" }], page1: [{ id: "def" }], tail: [] }), { baseline_count: 3, tail: "EMPTY", completeness: "UNVERIFIED" });
 });
 
 // ---------- G4: TSV contract ----------
@@ -220,8 +275,12 @@ test("expectedTsvCell states the serializer contract independently", () => {
 
 test("tsvCheck enforces header, field count, ids, statuses, null vs missing", () => {
   const items = [{ identifier: "A-1", status: "todo" }, { identifier: "A-2", status: "a\\b" }, { identifier: "A-3", status: null }, { identifier: "A-4" }, { identifier: "A-5", status: "-x" }];
-  const good = "# source\tmultica-cloud\n# returned_rows\t5\nidentifier\tstatus\nA-1\ttodo\nA-2\ta\\\\b\nA-3\t\\N\nA-4\t\\M\nA-5\t'-x\n";
+  const good = "# source\tmultica-cloud\n# observed_at\t2026-01-01T00:00:00.000Z\n# view\tcompact\n# returned_rows\t5\nidentifier\tstatus\nA-1\ttodo\nA-2\ta\\\\b\nA-3\t\\N\nA-4\t\\M\nA-5\t'-x\n";
   assert.deepEqual(tsvCheck(items, good), { rows: 5 });
+  assert.deepEqual(tsvCheck(items, good, ["identifier", "status"], { source: "multica-cloud", view: "compact", observed_at: true }), { rows: 5 });
+  assert.throws(() => tsvCheck(items, good, ["identifier", "status"], { source: "other" }), /metadata source/);
+  assert.throws(() => tsvCheck(items, good.replace("2026-01-01T00:00:00.000Z", "not-a-date"), ["identifier", "status"], { observed_at: true }), /not an ISO timestamp/);
+  assert.throws(() => tsvCheck(items, good.replace("2026-01-01T00:00:00.000Z", "January 1, 2026"), ["identifier", "status"], { observed_at: true }), /not an ISO timestamp/);
   const bad = {
     header: good.replace("identifier\tstatus", "id\tstatus"),
     extra: good.replace("A-1\ttodo", "A-1\ttodo\tx"),
@@ -286,12 +345,31 @@ test("validateEvidence passes only a complete, consistent record", () => {
     expiredMcpNotError: e => { e.expired.post_expiry.mcp_is_error = false; },
     expiredMcpErrorFlagMissing: e => { delete e.expired.post_expiry.mcp_is_error; },
     planOnly: e => { e.results.plan_only = true; },
+    // An empty matrix must never qualify: zero rows would make every count vacuously complete.
+    emptyMatrix: e => { e.matrix = []; e.results.results = []; },
   };
   for (const [name, mutate] of Object.entries(mutations)) {
     const e = evidence();
     mutate(e);
     assert.equal(validateEvidence(e).status, "FAIL", name);
   }
+  // Evidence cannot be accepted without an attributable commit.
+  assert.equal(validateEvidence({ ...evidence(), sha: null }).status, "FAIL");
+  // A run attempt, when expected, must agree across every artifact.
+  const run = evidence();
+  for (const artifact of [run.results, run.negative, run.controlled, run.expired]) artifact.run_attempt = 2;
+  assert.equal(validateEvidence({ ...run, runAttempt: 2 }).status, "PASS");
+  run.controlled.run_attempt = 3;
+  assert.equal(validateEvidence({ ...run, runAttempt: 2 }).status, "FAIL");
+});
+
+test("readMatrix rejects rows with no or unknown transports", () => {
+  const header = "matrix_id\ttool\troute\ttransports";
+  assert.deepEqual(readMatrix(`${header}\nE2E-01\tlist_projects\t/api/v1/projects\tREST,MCP`)[0].transports, ["REST", "MCP"]);
+  assert.throws(() => readMatrix(`${header}\nE2E-01\tlist_projects\t/api/v1/projects\t`), /no transports/);
+  assert.throws(() => readMatrix(`${header}\nE2E-01\tlist_projects\t/api/v1/projects\tREST,GRPC`), /unknown transport/);
+  assert.throws(() => readMatrix(""), /no data rows/);
+  assert.throws(() => readMatrix(`${header}\n`), /no data rows/);
 });
 
 // Drift guard: the independently specified contract must agree with src/delivery.js.
@@ -302,5 +380,6 @@ test("expectedTsvCell agrees with the product TSV serializer", async () => {
   const text = serialize({ source: "s", observed_at: "t", view: "compact", data: { items } }, "tsv", ["k", "v"]);
   const rows = text.trimEnd().split("\n").filter(line => !line.startsWith("# "));
   assert.equal(rows.shift(), "k\tv");
+  assert.equal(rows.length, items.length);
   rows.forEach((row, index) => assert.equal(row, `${expectedTsvCell(items[index].k)}\t${expectedTsvCell(items[index].v)}`, JSON.stringify(items[index])));
 });
