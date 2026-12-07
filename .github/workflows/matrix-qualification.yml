@@ -152,6 +152,8 @@ jobs:
         continue-on-error: true
         with:
           path: evidence
+      # Partial re-runs are rejected: artifacts from an earlier attempt carry the
+      # previous run_attempt, so re-run the entire workflow for one consistent record.
       - name: Validate evidence
         id: validate
         continue-on-error: true

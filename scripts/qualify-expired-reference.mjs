@@ -3,7 +3,7 @@
 // wait for the product TTL, then require the gateway's expired_reference
 // classification on both transports. Never writes signed URLs to evidence.
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { QualificationClient, QualificationError, resolveGateway } from "./lib/qualification.mjs";
+import { QualificationClient, QualificationError, resolveGateway, isUuid } from "./lib/qualification.mjs";
 
 const EXIT = { PASS: 0, FAIL: 1, CONFIG: 2 };
 const token = process.env.QUALIFICATION_TOKEN;
@@ -28,6 +28,7 @@ try {
   fixtures = JSON.parse(raw.trim().startsWith("{") ? raw : readFileSync(raw, "utf8"));
 } catch { finish("BLOCKED", "invalid QUALIFICATION_FIXTURES", EXIT.CONFIG); }
 if (!token || !fixtures?.issue_id) finish("BLOCKED", "missing token or issue fixture", EXIT.CONFIG);
+if (!isUuid(fixtures.issue_id)) finish("BLOCKED", "QUALIFICATION_FIXTURES.issue_id must be a UUID", EXIT.CONFIG);
 let baseUrl;
 try { baseUrl = resolveGateway(process.env.QUALIFICATION_BASE_URL); } catch (error) { finish("BLOCKED", error.message, EXIT.CONFIG); }
 if (![timeoutMs, graceMs, maxWaitMs].every(Number.isFinite) || timeoutMs <= 0 || graceMs < 0 || maxWaitMs < 0) finish("BLOCKED", "invalid timing configuration", EXIT.CONFIG);

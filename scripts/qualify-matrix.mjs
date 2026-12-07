@@ -3,7 +3,7 @@
 // Required: QUALIFICATION_BASE_URL, QUALIFICATION_TOKEN, QUALIFICATION_FIXTURES (JSON or path).
 // Exit: 0 all applicable rows PASS, 1 FAIL, 2 config BLOCKED, 3 fixture/credential BLOCKED.
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { QualificationClient, resolveGateway, readMatrix, stableCompare, semanticCheck, sameData, sameDataSet, listEnvelope, paginationCheck, tsvCheck, PAGINATION_BASELINE_LIMIT, UNORDERED_COLLECTION_TOOLS } from "./lib/qualification.mjs";
+import { QualificationClient, resolveGateway, readMatrix, stableCompare, semanticCheck, sameData, sameDataSet, listEnvelope, paginationCheck, tsvCheck, PAGINATION_BASELINE_LIMIT, UNORDERED_COLLECTION_TOOLS, isUuid } from "./lib/qualification.mjs";
 
 const EXIT = { PASS: 0, FAIL: 1, CONFIG: 2, BLOCKED: 3 };
 const base = process.env.QUALIFICATION_BASE_URL;
@@ -42,10 +42,11 @@ const startedAt = Date.now();
 const deadline = maxRuntimeMs ? startedAt + maxRuntimeMs : null;
 const overBudget = () => deadline !== null && Date.now() >= deadline;
 // Each request may use at most the remaining budget, so a row cannot silently
-// overrun the matrix deadline by a full per-request timeout.
+// overrun the matrix deadline by a full per-request timeout. The client calls
+// the provider per request, so retries and multi-call contracts stay clamped.
 const remainingTimeout = () => deadline === null ? timeoutMs : Math.max(1, Math.min(timeoutMs, deadline - Date.now()));
 const retryPause = () => deadline === null ? retryPauseMs : Math.max(0, Math.min(retryPauseMs, deadline - Date.now()));
-const newClient = () => new QualificationClient({ baseUrl, token, timeoutMs: remainingTimeout() });
+const newClient = () => new QualificationClient({ baseUrl, token, timeoutMs: remainingTimeout });
 
 // An interrupted write must not leave a truncated artifact that still parses as
 // a smaller record; rename is atomic within the evidence directory.
@@ -70,10 +71,9 @@ function readFixtures(value) {
 const fixtures = readFixtures(fixtureInput);
 // Fixture IDs are interpolated into request paths. They are operator-supplied,
 // but a malformed value is a configuration error, not a path to probe.
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 for (const key of ["project_id", "issue_id", "child_issue_id", "duplicate_issue_id", "second_project_id", "second_issue_id", "agent_id", "skill_id", "workflow_id", "squad_id"]) {
   if (!Object.hasOwn(fixtures, key)) continue;
-  if (typeof fixtures[key] !== "string" || !UUID.test(fixtures[key])) {
+  if (!isUuid(fixtures[key])) {
     console.error(`QUALIFICATION_BLOCKED QUALIFICATION_FIXTURES.${key} must be a UUID`);
     process.exit(EXIT.CONFIG);
   }
@@ -289,8 +289,9 @@ async function tsvContract(mcp) {
       const candidate = await mcp.callToolText("list_issues", { view: "compact", format: "tsv", fields: "identifier,status", limit: 5 });
       return { before, candidate, after: await restList() };
     },
-    // An empty list cannot demonstrate the TSV row contract; that is a fixture
-    // failure, not a vacuously passing zero-row table.
+    // An empty list cannot demonstrate the TSV row contract. When an issue
+    // fixture is configured, assertResult rejects it before this point; keep the
+    // guard fail-closed instead of accepting a vacuously passing zero-row table.
     check: (items, tsv) => {
       if (!items.length) throw new Error("TSV contract requires at least one REST row");
       return tsvCheck(items, tsv, ["identifier", "status"], { source: "multica-cloud", view: "compact", observed_at: true });
@@ -360,9 +361,7 @@ async function main() {
         let body;
         if (transport === "REST") body = await executeRest(row, fixture);
         else if (transport === "MCP") {
-          mcp.timeoutMs = remainingTimeout();
           if (!mcp.ready) await mcp.initialize("matrix-runner");
-          mcp.timeoutMs = remainingTimeout();
           body = await executeMcp(mcp, row, fixture);
         } else throw new Error(`unknown transport ${transport}`);
         assertResult(row.tool, body, fixture);
@@ -374,14 +373,12 @@ async function main() {
       }
     }
     if (bodies.REST && bodies.MCP && !overBudget()) {
-      mcp.timeoutMs = remainingTimeout();
       const outcome = budgetOutcome(await semantic(mcp, row, fixture, bodies.REST, bodies.MCP));
       record(rowResult, { transport: "REST/MCP", ...outcome });
     } else if (bodies.REST && bodies.MCP && overBudget()) {
       record(rowResult, { transport: "REST/MCP", status: "BLOCKED_TIME_BUDGET", reason: "matrix runtime budget exhausted" });
     }
     if (row.tool === "list_issues" && bodies.REST && bodies.MCP && !overBudget()) {
-      mcp.timeoutMs = remainingTimeout();
       record(rowResult, { transport: "TSV", ...budgetOutcome(await tsvContract(mcp)) });
       if (!overBudget()) record(rowResult, { transport: "PAGINATION", ...budgetOutcome(await paginationContract(mcp)) });
       else record(rowResult, { transport: "PAGINATION", status: "BLOCKED_TIME_BUDGET", reason: "matrix runtime budget exhausted" });

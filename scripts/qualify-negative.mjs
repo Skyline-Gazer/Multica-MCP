@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Controlled negative qualification. Requires an isolated Worker; never targets production.
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
-import { resolveGateway } from "./lib/qualification.mjs";
+import { resolveGateway, isUuid } from "./lib/qualification.mjs";
 
 const EXIT = { PASS: 0, FAIL: 1, CONFIG: 2, BLOCKED: 3 };
 const base = process.env.QUALIFICATION_BASE_URL;
@@ -25,11 +25,17 @@ const runAttempt = process.env.GITHUB_RUN_ATTEMPT ? Number(process.env.GITHUB_RU
 // Foreign fixtures must be well-formed and distinct from the configured scope.
 // Existence cannot be proven through a denying gateway; the operator attests it,
 // and the exact error code proves scope enforcement rather than an auth failure.
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+for (const key of ["project_id", "issue_id"]) {
+  if (!Object.hasOwn(fixtures, key)) continue;
+  if (!isUuid(fixtures[key])) {
+    console.error(`NEGATIVE_BLOCKED QUALIFICATION_FIXTURES.${key} must be a UUID`);
+    process.exit(EXIT.CONFIG);
+  }
+}
 for (const [key, configured] of [["second_project_id", fixtures.project_id], ["second_issue_id", fixtures.issue_id]]) {
   if (!Object.hasOwn(fixtures, key)) continue;
   const value = fixtures[key];
-  if (typeof value !== "string" || !UUID.test(value) || (configured && value.toLowerCase() === String(configured).toLowerCase())) {
+  if (!isUuid(value) || (configured && value.toLowerCase() === String(configured).toLowerCase())) {
     console.error(`NEGATIVE_BLOCKED QUALIFICATION_FIXTURES.${key} must be a UUID distinct from the configured fixture`);
     process.exit(EXIT.CONFIG);
   }

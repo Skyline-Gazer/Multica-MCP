@@ -7,6 +7,9 @@ export const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze(["2025-11-25", "2025-06
 // account label would let an attacker-owned Worker receive the bearer token.
 export const QUALIFICATION_HOST = "multica-mcp-qualification.r7a.workers.dev";
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+// Fixture IDs are interpolated into request paths; a non-UUID value could alter
+// the path instead of naming a resource.
+export const isUuid = value => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 export class QualificationError extends Error {
   constructor(kind, message) {
@@ -74,9 +77,17 @@ export function parseSse(text) {
 export class QualificationClient {
   constructor({ baseUrl, token, timeoutMs = 15000, maxResponseBytes = 8 * 1024 * 1024, fetchImpl = globalThis.fetch }) {
     if (!(baseUrl instanceof URL)) qfail("config", "baseUrl must be a validated URL");
-    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) qfail("config", "invalid timeout");
+    // A function is evaluated per request so a shared matrix deadline clamps
+    // every request, including retries and multi-call contracts.
+    if (typeof timeoutMs !== "function" && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) qfail("config", "invalid timeout");
     if (!Number.isInteger(maxResponseBytes) || maxResponseBytes <= 0) qfail("config", "invalid response size bound");
     Object.assign(this, { baseUrl, token, timeoutMs, maxResponseBytes, fetchImpl, session: null, protocol: null, sequence: 0, ready: false });
+  }
+
+  currentTimeout() {
+    const value = typeof this.timeoutMs === "function" ? this.timeoutMs() : this.timeoutMs;
+    if (!Number.isFinite(value) || value <= 0) qfail("config", "invalid timeout");
+    return value;
   }
 
   // Read a bounded body incrementally. response.text() would buffer an
@@ -110,11 +121,12 @@ export class QualificationClient {
     const target = new URL(path, this.baseUrl);
     if (target.origin !== this.baseUrl.origin) qfail("config", "refusing cross-origin resource URL");
     const headers = { Accept: "application/json, text/event-stream", ...(auth ? { Authorization: `Bearer ${this.token}` } : {}), ...(init.headers ?? {}) };
+    const timeout = this.currentTimeout();
     let response;
     try {
-      response = await this.fetchImpl(target, { ...init, headers, redirect: "manual", signal: AbortSignal.timeout(this.timeoutMs) });
+      response = await this.fetchImpl(target, { ...init, headers, redirect: "manual", signal: AbortSignal.timeout(timeout) });
     } catch (error) {
-      if (error?.name === "TimeoutError" || error?.name === "AbortError") qfail("timeout", `request timed out after ${this.timeoutMs}ms`);
+      if (error?.name === "TimeoutError" || error?.name === "AbortError") qfail("timeout", `request timed out after ${timeout}ms`);
       qfail("transport", "transport failure");
     }
     let text;
@@ -122,7 +134,7 @@ export class QualificationClient {
       text = await this.readBody(response);
     } catch (error) {
       if (error instanceof QualificationError) throw error;
-      if (error?.name === "TimeoutError" || error?.name === "AbortError") qfail("timeout", `request timed out after ${this.timeoutMs}ms`);
+      if (error?.name === "TimeoutError" || error?.name === "AbortError") qfail("timeout", `request timed out after ${timeout}ms`);
       qfail("transport", "transport failure");
     }
     if (response.status >= 300 && response.status < 400) qfail("redirect", `redirect refused: ${response.status}`);
@@ -444,6 +456,9 @@ function exactlyOnce(results, ids, label, problems) {
 // matrix: [{ matrix_id, transports: [...] }] from docs/audit/11_E2E_Qualification_Matrix.tsv
 export function validateEvidence({ matrix, results, negative, controlled, expired, sha, runAttempt = null }) {
   const problems = [];
+  const specs = Array.isArray(matrix) ? matrix : [];
+  // Zero rows would make every expected count vacuously complete.
+  if (!specs.length) problems.push("matrix spec is empty");
   const artifacts = { "qualification-results.json": results, "qualification-negative.json": negative, "controlled-negative.json": controlled, "expired-reference.json": expired };
   // Evidence without an expected commit cannot be attributed to a candidate.
   if (typeof sha !== "string" || !sha) problems.push("expected commit SHA is required");
@@ -461,8 +476,8 @@ export function validateEvidence({ matrix, results, negative, controlled, expire
       if (byId.has(row?.matrix_id)) problems.push(`matrix: duplicate ${row?.matrix_id}`);
       byId.set(row?.matrix_id, row);
     }
-    for (const id of byId.keys()) if (!matrix.some(spec => spec.matrix_id === id)) problems.push(`matrix: unexpected ${id}`);
-    for (const spec of matrix) {
+    for (const id of byId.keys()) if (!specs.some(spec => spec.matrix_id === id)) problems.push(`matrix: unexpected ${id}`);
+    for (const spec of specs) {
       const row = byId.get(spec.matrix_id);
       if (!row) { problems.push(`matrix: ${spec.matrix_id} missing`); continue; }
       if (row.status !== "PASS") problems.push(`matrix: ${spec.matrix_id} is ${row.status}`);
@@ -484,14 +499,15 @@ export function validateEvidence({ matrix, results, negative, controlled, expire
     if (expired.pre_expiry?.rest !== 200 || expired.pre_expiry?.mcp !== "redeemed") problems.push("expired: pre-expiry redemption not verified on both transports");
     if (expired.post_expiry?.rest !== 410 || expired.post_expiry?.rest_error !== "expired_reference" || expired.post_expiry?.mcp_is_error !== true || expired.post_expiry?.mcp_error !== "expired_reference") problems.push("expired: post-expiry rejection not verified on both transports");
   }
-  const expectedRest = matrix.filter(spec => spec.transports.includes("REST")).length;
-  const expectedMcp = matrix.filter(spec => spec.transports.includes("MCP")).length;
+  const expectedRest = specs.filter(spec => spec.transports.includes("REST")).length;
+  const expectedMcp = specs.filter(spec => spec.transports.includes("MCP")).length;
   return { status: problems.length ? "FAIL" : "PASS", rest: `${rest}/${expectedRest}`, mcp: `${mcp}/${expectedMcp}`, problems };
 }
 
 export function readMatrix(text) {
   const lines = text.replace(/(?:\r?\n)+$/, "").split(/\r?\n/);
   const header = lines.shift().split("\t");
+  if (!lines.length || (lines.length === 1 && lines[0] === "")) throw new Error("matrix spec has no data rows");
   return lines.map(line => {
     const cells = line.split("\t");
     const row = Object.fromEntries(header.map((key, index) => [key, cells[index]]));
