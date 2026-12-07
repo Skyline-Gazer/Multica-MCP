@@ -19,20 +19,23 @@ function fixture(mode) {
     details_url: `https://example.test/pull/${number}`,
   });
   const threads = mode === "unresolved" ? [{ isResolved: false, path: "src/a.js", line: 1 }] : [{ isResolved: true, path: "src/a.js", line: 1 }];
-  const statuses = mode === "missing" ? [] : mode === "pending" ? [status("pending")] : mode === "wrong-target" ? [status("success", "https://app.devin.ai/review/o/r/pull/2")] : mode === "wrong-repo" ? [status("success", "https://app.devin.ai/review/x/y/pull/1")] : mode === "status-history" ? [status("success"), status("pending")] : mode === "case-mismatch" ? [status("success", "https://app.devin.ai/review/o/r/pull/1")] : [status("success")];
+  const statuses = mode === "missing" ? [] : mode === "pending" ? [status("pending")] : mode === "wrong-target" ? [status("success", "https://app.devin.ai/review/o/r/pull/2")] : mode === "wrong-repo" ? [status("success", "https://app.devin.ai/review/x/y/pull/1")] : mode === "host-mismatch" ? [status("success", "https://evil.example/o/r/pull/1")] : mode === "status-history" ? [status("success"), status("pending")] : mode === "case-mismatch" ? [status("success", "https://app.devin.ai/review/o/r/pull/1")] : [status("success")];
   const checkRuns = mode === "missing" ? [] : [
-    check("Sourcery review", "success", mode === "wrong-check-pr" ? 2 : 1),
+    mode === "conflicting-pr"
+      ? { name: "Sourcery review", status: "completed", conclusion: "success", pull_requests: [{ number: 2 }], details_url: "https://github.com/o/r/pull/1" }
+      : check("Sourcery review", "success", mode === "wrong-check-pr" ? 2 : 1),
     check("CodeRabbit", "skipped"),
   ];
   const late = mode === "thread-race" ? [{ isResolved: false, path: "src/b.js", line: 2 }] : threads;
   writeFileSync(join(dir, "pr.json"), JSON.stringify({ head: { sha: mode === "stale" ? OTHER : SHA } }));
+  writeFileSync(join(dir, "pr-late.json"), JSON.stringify({ head: { sha: OTHER } }));
   writeFileSync(join(dir, "threads.json"), JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: threads } } } } }));
   writeFileSync(join(dir, "threads-late.json"), JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: late } } } } }));
   writeFileSync(join(dir, "statuses.json"), JSON.stringify([statuses]));
   writeFileSync(join(dir, "check-runs.json"), JSON.stringify([{ total_count: checkRuns.length, check_runs: checkRuns }]));
   const failApi = mode === "api-error" ? "echo 'api unavailable' >&2; exit 1" : null;
   const gh = join(dir, "gh");
-  writeFileSync(gh, `#!/bin/sh\ncase "$*" in\n  *graphql*)\n    if [ -f "${dir}/count" ]; then cat "${dir}/threads-late.json"; else touch "${dir}/count"; cat "${dir}/threads.json"; fi ;;\n  *statuses*) ${failApi ?? `cat "${dir}/statuses.json"`} ;;\n  *check-runs*) ${failApi ?? `cat "${dir}/check-runs.json"`} ;;\n  *pulls/1*) cat "${dir}/pr.json" ;;\n  *) echo '{}' ;;\nesac\n`);
+  writeFileSync(gh, `#!/bin/sh\ncase "$*" in\n  *graphql*)\n    if [ -f "${dir}/count" ]; then cat "${dir}/threads-late.json"; else touch "${dir}/count"; cat "${dir}/threads.json"; fi ;;\n  *statuses*) ${failApi ?? `cat "${dir}/statuses.json"`} ;;\n  *check-runs*) ${failApi ?? `cat "${dir}/check-runs.json"`} ;;\n  *pulls/1*)\n    if [ "${mode}" = "head-race" ]; then\n      if [ -f "${dir}/prcount" ]; then cat "${dir}/pr-late.json"; else touch "${dir}/prcount"; cat "${dir}/pr.json"; fi\n    else cat "${dir}/pr.json"; fi ;;\n  *) echo '{}' ;;\nesac\n`);
   chmodSync(gh, 0o755);
   return dir;
 }
@@ -70,7 +73,9 @@ test("advisory review states never decide closure and are reported accurately", 
     ["missing", "Devin Review=missing"],
     ["wrong-target", "Devin Review=unattributed"],
     ["wrong-repo", "Devin Review=unattributed"],
+    ["host-mismatch", "Devin Review=unattributed"],
     ["wrong-check-pr", "Sourcery review=unattributed"],
+    ["conflicting-pr", "Sourcery review=unattributed"],
   ]) {
     const result = run(mode);
     assert.equal(result.status, 0, `${mode}: ${result.stdout}${result.stderr}`);
@@ -100,6 +105,7 @@ test("advisory API failures are reported without stopping structural checks", ()
 test("review closure rejects stale heads, unresolved threads and thread races", () => {
   for (const [mode, pattern] of [
     ["stale", /review evidence is stale/],
+    ["head-race", /PR head advanced while governance checks were running/],
     ["unresolved", /unresolved review thread/],
     ["thread-race", /opened while checks were running/],
   ]) {
