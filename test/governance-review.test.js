@@ -31,11 +31,13 @@ function fixture(mode) {
   writeFileSync(join(dir, "pr-late.json"), JSON.stringify({ head: { sha: OTHER } }));
   writeFileSync(join(dir, "threads.json"), JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: threads } } } } }));
   writeFileSync(join(dir, "threads-late.json"), JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: late } } } } }));
-  writeFileSync(join(dir, "statuses.json"), JSON.stringify([statuses]));
-  writeFileSync(join(dir, "check-runs.json"), JSON.stringify([{ total_count: checkRuns.length, check_runs: checkRuns }]));
+  writeFileSync(join(dir, "statuses.json"), JSON.stringify(statuses));
+  writeFileSync(join(dir, "check-runs.json"), JSON.stringify({ total_count: checkRuns.length, check_runs: checkRuns }));
   const failApi = mode === "api-error" ? "echo 'api unavailable' >&2; exit 1" : null;
   const gh = join(dir, "gh");
-  writeFileSync(gh, `#!/bin/sh\ncase "$*" in\n  *graphql*)\n    if [ -f "${dir}/count" ]; then cat "${dir}/threads-late.json"; else touch "${dir}/count"; cat "${dir}/threads.json"; fi ;;\n  *statuses*) ${failApi ?? `cat "${dir}/statuses.json"`} ;;\n  *check-runs*) ${failApi ?? `cat "${dir}/check-runs.json"`} ;;\n  *pulls/1*)\n    if [ "${mode}" = "head-race" ]; then\n      if [ -f "${dir}/prcount" ]; then cat "${dir}/pr-late.json"; else touch "${dir}/prcount"; cat "${dir}/pr.json"; fi\n    else cat "${dir}/pr.json"; fi ;;\n  *) echo '{}' ;;\nesac\n`);
+  // The fake gh rejects --slurp, which older gh releases do not implement.
+  // Each page must be filtered with --jq into one JSON value per line.
+  writeFileSync(gh, `#!/bin/sh\ncase "$*" in\n  *--slurp*) echo 'unknown flag: --slurp' >&2; exit 1 ;;\n  *graphql*)\n    if [ -f "${dir}/count" ]; then cat "${dir}/threads-late.json"; else touch "${dir}/count"; cat "${dir}/threads.json"; fi ;;\n  *statuses*) ${failApi ?? `jq -c '.[]' "${dir}/statuses.json"`} ;;\n  *check-runs*) ${failApi ?? `jq -c '.check_runs[]' "${dir}/check-runs.json"`} ;;\n  *pulls/1*)\n    if [ "${mode}" = "head-race" ]; then\n      if [ -f "${dir}/prcount" ]; then cat "${dir}/pr-late.json"; else touch "${dir}/prcount"; cat "${dir}/pr.json"; fi\n    else cat "${dir}/pr.json"; fi ;;\n  *) echo '{}' ;;\nesac\n`);
   chmodSync(gh, 0o755);
   return dir;
 }
