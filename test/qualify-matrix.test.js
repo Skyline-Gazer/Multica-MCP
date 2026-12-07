@@ -201,6 +201,13 @@ test("matrix runner stops at its runtime budget and blocks the remainder", async
   assert.ok(summary.results.some(row => row.status === "BLOCKED_TIME_BUDGET"));
 });
 
+test("matrix runner blocks a request cut short by the runtime budget instead of failing it", async () => {
+  const { status, summary } = await matrixWith(["hang"], { QUALIFICATION_MAX_RUNTIME_MS: "800" });
+  assert.equal(status, 3, JSON.stringify(summary));
+  assert.equal(summary.fail, 0, JSON.stringify(summary.results.filter(row => row.status === "FAIL")));
+  assert.ok(summary.results.some(row => row.status === "BLOCKED_TIME_BUDGET"));
+});
+
 test("matrix runner rejects invalid retry timing", async () => {
   const { status } = await matrixWith([], { QUALIFICATION_RETRY_PAUSE_MS: "-1" });
   assert.equal(status, 2);

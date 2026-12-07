@@ -162,6 +162,8 @@ export function startMock(faults = new Set(), options = {}) {
     req.on("end", () => {
       log.push({ method: req.method, url: req.url, headers: req.headers });
       if (req.headers.authorization !== `Bearer ${"a".repeat(64)}`) { res.writeHead(401); return res.end(); }
+      // Leave the response open so the client's own deadline decides the outcome.
+      if (faults.has("hang")) return;
       if (req.method === "POST" && req.url === "/mcp") return mcp(req, res, JSON.parse(body));
       const url = new URL(req.url, "http://mock");
       const [status, payload] = restHandle(url.pathname, url.searchParams, "REST");
