@@ -22,7 +22,7 @@ as part of this record.
 - Fail-closed configuration, scope and response checks; bounded responses;
   known credential-field and configured-secret redaction.
 - Consolidated qualification harness: shared client, operation-specific
-  ordering, bounded stable comparisons, issue-list pagination contract,
+  ordering, bounded stable comparisons, REST issue-list pagination contract,
   controlled-negative runtime checks and signed-reference expiry verification.
 
 ### Qualification
@@ -51,6 +51,8 @@ as part of this record.
 - Pagination for list endpoints other than `list_issues` remains unqualified.
   Those catalog responses report that the upstream ignores `limit` and `offset`,
   so successive page requests can return repeated results.
+- The pagination contract runs over REST only; MCP issue-list offset handling
+  and comment-thread structure/completeness remain unqualified.
 - Workspace catalog reads (`list_agents`, `list_skills`, `list_workflows`,
   `list_runtimes`, `list_squads`, `list_issue_statuses`) are workspace-wide and
   are not filtered by the configured project.
