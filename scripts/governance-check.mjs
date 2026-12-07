@@ -23,6 +23,12 @@ function graphql(query) {
   return JSON.parse(gh(["api", "graphql", "-f", `query=${query}`]));
 }
 
+// gh api --slurp is unavailable on older gh releases. Use --jq so each
+// paginated page yields one JSON value per line, which works on both.
+function ghLines(args) {
+  return gh(args).split("\n").map(line => line.trim()).filter(Boolean).map(line => JSON.parse(line));
+}
+
 if (!MODES.has(mode)) fail(`unsupported mode: ${mode}`);
 
 // A main-bound PR must originate from this repository's dev branch.
@@ -90,9 +96,9 @@ if (mode === "review-closure") {
     };
     const states = new Map();
     try {
-      const statuses = JSON.parse(
-        gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`])
-      ).flat();
+      const statuses = ghLines([
+        "api", "--paginate", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`, "--jq", ".[]",
+      ]);
       for (const item of statuses) {
         // Statuses are returned newest first; the first entry for a context is
         // the current one. A later older entry must not overwrite it.
@@ -103,10 +109,9 @@ if (mode === "review-closure") {
       for (const context of advisory) if (!states.has(context)) states.set(context, "unavailable");
     }
     try {
-      const pages = JSON.parse(
-        gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/check-runs?per_page=100&filter=latest`])
-      );
-      const runs = pages.flatMap(page => Array.isArray(page?.check_runs) ? page.check_runs : []);
+      const runs = ghLines([
+        "api", "--paginate", `repos/${repo}/commits/${eventSha}/check-runs?per_page=100&filter=latest`, "--jq", ".check_runs[]",
+      ]);
       for (const item of runs) {
         if (!advisory.includes(item.name)) continue;
         const numbers = Array.isArray(item.pull_requests) ? item.pull_requests.map(entry => entry?.number) : [];
