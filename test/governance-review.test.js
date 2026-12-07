@@ -31,13 +31,37 @@ function fixture(mode) {
   writeFileSync(join(dir, "pr-late.json"), JSON.stringify({ head: { sha: OTHER } }));
   writeFileSync(join(dir, "threads.json"), JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: threads } } } } }));
   writeFileSync(join(dir, "threads-late.json"), JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: late } } } } }));
-  writeFileSync(join(dir, "statuses.json"), JSON.stringify(statuses));
-  writeFileSync(join(dir, "check-runs.json"), JSON.stringify({ total_count: checkRuns.length, check_runs: checkRuns }));
-  const failApi = mode === "api-error" ? "echo 'api unavailable' >&2; exit 1" : null;
+  const encode = (values, pretty) => values.map(value => JSON.stringify(value, null, pretty ? 2 : 0)).join("\n");
+  writeFileSync(join(dir, "statuses.jsonl"), encode(statuses, mode === "multiline"));
+  writeFileSync(join(dir, "check-runs.jsonl"), encode(checkRuns, mode === "multiline"));
   const gh = join(dir, "gh");
-  // The fake gh rejects --slurp, which older gh releases do not implement.
-  // Each page must be filtered with --jq into one JSON value per line.
-  writeFileSync(gh, `#!/bin/sh\ncase "$*" in\n  *--slurp*) echo 'unknown flag: --slurp' >&2; exit 1 ;;\n  *graphql*)\n    if [ -f "${dir}/count" ]; then cat "${dir}/threads-late.json"; else touch "${dir}/count"; cat "${dir}/threads.json"; fi ;;\n  *statuses*) ${failApi ?? `jq -c '.[]' "${dir}/statuses.json"`} ;;\n  *check-runs*) ${failApi ?? `jq -c '.check_runs[]' "${dir}/check-runs.json"`} ;;\n  *pulls/1*)\n    if [ "${mode}" = "head-race" ]; then\n      if [ -f "${dir}/prcount" ]; then cat "${dir}/pr-late.json"; else touch "${dir}/prcount"; cat "${dir}/pr.json"; fi\n    else cat "${dir}/pr.json"; fi ;;\n  *) echo '{}' ;;\nesac\n`);
+  // The fake gh rejects --slurp, requires --paginate/--jq, and does not depend
+  // on a standalone jq binary: the fixtures already hold the filtered values.
+  const requireArg = (needle, label) => `if ! printf '%s' "$*" | grep -qF -- '${needle}'; then echo 'missing ${label}' >&2; exit 1; fi`;
+  writeFileSync(gh, `#!/bin/sh
+case "$*" in
+  *--slurp*) echo 'unknown flag: --slurp' >&2; exit 1 ;;
+  *graphql*)
+    if [ -f "${dir}/count" ]; then cat "${dir}/threads-late.json"; else touch "${dir}/count"; cat "${dir}/threads.json"; fi ;;
+  *statuses*)
+    if [ "${mode}" = "api-error" ]; then echo 'api unavailable' >&2; exit 1; fi
+    ${requireArg("--paginate", "--paginate")}
+    ${requireArg("--jq", "--jq")}
+    ${requireArg(".[]", "statuses jq filter")}
+    cat "${dir}/statuses.jsonl" ;;
+  *check-runs*)
+    if [ "${mode}" = "api-error" ]; then echo 'api unavailable' >&2; exit 1; fi
+    ${requireArg("--paginate", "--paginate")}
+    ${requireArg("--jq", "--jq")}
+    ${requireArg(".check_runs[]", "check-runs jq filter")}
+    cat "${dir}/check-runs.jsonl" ;;
+  *pulls/1*)
+    if [ "${mode}" = "head-race" ]; then
+      if [ -f "${dir}/prcount" ]; then cat "${dir}/pr-late.json"; else touch "${dir}/prcount"; cat "${dir}/pr.json"; fi
+    else cat "${dir}/pr.json"; fi ;;
+  *) echo '{}' ;;
+esac
+`);
   chmodSync(gh, 0o755);
   return dir;
 }
@@ -93,6 +117,12 @@ test("advisory attribution is case-insensitive for repository paths", () => {
 
 test("the newest commit status wins over an older pending status", () => {
   const result = run("status-history");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /REVIEW_ADVISORY Devin Review=success/);
+});
+
+test("multi-line JSON output is parsed", () => {
+  const result = run("multiline");
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /REVIEW_ADVISORY Devin Review=success/);
 });
