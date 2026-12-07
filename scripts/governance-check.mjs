@@ -23,10 +23,27 @@ function graphql(query) {
   return JSON.parse(gh(["api", "graphql", "-f", `query=${query}`]));
 }
 
-// gh api --slurp is unavailable on older gh releases. Use --jq so each
-// paginated page yields one JSON value per line, which works on both.
+// gh api --jq may print compact or pretty-printed values. Accumulate lines
+// until a complete JSON value parses so a multi-line object is not split.
+function parseJsonValues(text) {
+  const values = [];
+  let buffer = "";
+  for (const line of text.split("\n")) {
+    buffer += (buffer ? "\n" : "") + line;
+    if (!buffer.trim()) { buffer = ""; continue; }
+    try {
+      values.push(JSON.parse(buffer));
+      buffer = "";
+    } catch {
+      // Not a complete value yet; keep accumulating.
+    }
+  }
+  if (buffer.trim()) throw new Error("incomplete JSON output");
+  return values;
+}
+
 function ghLines(args) {
-  return gh(args).split("\n").map(line => line.trim()).filter(Boolean).map(line => JSON.parse(line));
+  return parseJsonValues(gh(args));
 }
 
 if (!MODES.has(mode)) fail(`unsupported mode: ${mode}`);
