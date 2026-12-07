@@ -20,7 +20,7 @@ as part of this record.
   issuer/audience/subject and configured-client checks; write tools remain
   disabled.
 - Fail-closed configuration, scope and response checks; bounded responses;
-  credential-field and configured-secret redaction.
+  known credential-field and configured-secret redaction.
 - Consolidated qualification harness: shared client, operation-specific
   ordering, bounded stable comparisons, issue-list pagination contract,
   controlled-negative runtime checks and signed-reference expiry verification.
@@ -48,6 +48,12 @@ as part of this record.
   locked.
 - OAuth refresh/revocation, populated active-task behavior, other-client
   interoperability and upstream pagination edge semantics remain unqualified.
+- Pagination for list endpoints other than `list_issues` remains unqualified.
+  Those catalog responses report that the upstream ignores `limit` and `offset`,
+  so successive page requests can return repeated results.
+- Workspace catalog reads (`list_agents`, `list_skills`, `list_workflows`,
+  `list_runtimes`, `list_squads`, `list_issue_statuses`) are workspace-wide and
+  are not filtered by the configured project.
 - Qualification harness hardening is tracked in
   [#57](https://github.com/Skyline-Gazer/Multica-MCP/issues/57); the semantic
   review-closure incident is tracked in
