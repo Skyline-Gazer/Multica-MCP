@@ -38,6 +38,16 @@ test("matrix runner rejects plaintext non-loopback gateways", () => {
   assert.equal(result.status, 2);
 });
 
+test("matrix runner rejects a gateway path prefix", () => {
+  const { result } = plan({ QUALIFICATION_BASE_URL: "https://multica-mcp-qualification.r7a.workers.dev/prefix" });
+  assert.equal(result.status, 2);
+});
+
+test("matrix runner rejects malformed fixture ids", () => {
+  const { result } = plan({ QUALIFICATION_FIXTURES: JSON.stringify({ ...fixtures, issue_id: "../projects" }) });
+  assert.equal(result.status, 2);
+});
+
 function run(script, port, extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), "runner-"));
   const output = join(dir, "out.json");
@@ -99,6 +109,8 @@ const failing = {
   "tsv-status": ["E2E-02", "TSV"],
   "tsv-duplicate": ["E2E-02", "TSV"],
   "tsv-null": ["E2E-02", "TSV"],
+  "list-missing-fixture": ["E2E-02", "REST"],
+  "mcp-offset-ignored": ["E2E-02", "PAGINATION"],
 };
 for (const [fault, [id, transport]] of Object.entries(failing)) {
   test(`matrix runner fails on ${fault}`, async () => {
@@ -182,6 +194,26 @@ test("matrix runner rejects invalid retry timing", async () => {
   assert.equal(status, 2);
 });
 
+test("matrix runner blocks (not fails) on a persistently flapping tail page", async () => {
+  const { status, summary } = await matrix(["tail-flap"]);
+  assert.equal(status, 3);
+  assert.equal(check(summary, "E2E-02", "PAGINATION").status, "BLOCKED_DATA_CHANGED");
+  assert.equal(check(summary, "E2E-02", "PAGINATION").attempts, 3);
+});
+
+test("matrix runner fails when the MCP transport ignores a nonzero offset", async () => {
+  const { status, summary } = await matrix(["mcp-offset-ignored"]);
+  assert.equal(status, 1);
+  assert.match(check(summary, "E2E-02", "PAGINATION").reason, /MCP offset page/);
+});
+
+test("matrix runner reports the exact oversized-page condition", async () => {
+  const { status, summary } = await matrix(["page1-oversized"]);
+  assert.equal(status, 1);
+  assert.match(check(summary, "E2E-02", "PAGINATION").reason, /exceeds limit 1/);
+});
+
+
 test("matrix runner blocks pagination for unstable lists and single-issue fixtures", async () => {
   for (const [fault, expected] of [["list-unstable", "BLOCKED_DATA_CHANGED"], ["single-issue", "BLOCKED_FIXTURE"]]) {
     const { status, summary } = await matrix([fault]);
@@ -204,7 +236,7 @@ async function expired(options, extra = {}) {
 }
 
 test("expired-reference runner verifies redemption then expired_reference on REST and MCP over SSE", async () => {
-  const { status, logs, summary } = await expired({ ttlMs: 300 });
+  const { status, logs, summary } = await expired({ ttlMs: 1000 });
   assert.equal(status, 0, logs);
   assert.equal(summary.status, "PASS");
   assert.deepEqual(summary.pre_expiry, { rest: 200, mcp: "redeemed" });
@@ -213,13 +245,20 @@ test("expired-reference runner verifies redemption then expired_reference on RES
 });
 
 test("expired-reference runner rejects a different error classification", async () => {
-  const { status, summary } = await expired({ ttlMs: 300, expiredCode: "invalid_reference" });
+  const { status, summary } = await expired({ ttlMs: 1000, expiredCode: "invalid_reference" });
   assert.equal(status, 1);
   assert.match(summary.reason, /post-expiry REST/);
 });
 
+test("expired-reference runner isolates MCP error classification", async () => {
+  const { status, summary } = await expired({ ttlMs: 1000, mcpExpiredCode: "invalid_reference" });
+  assert.equal(status, 1);
+  assert.match(summary.reason, /post-expiry MCP/);
+  assert.doesNotMatch(summary.reason, /post-expiry REST/);
+});
+
 test("expired-reference runner fails when the notification is rejected", async () => {
-  const { status, summary } = await expired({ ttlMs: 300, faults: ["notification-reject"] });
+  const { status, summary } = await expired({ ttlMs: 1000, faults: ["notification-reject"] });
   assert.equal(status, 1);
   assert.match(summary.reason, /^http: .*notification/);
 });
@@ -231,26 +270,26 @@ test("expired-reference runner refuses waits beyond its bound", async () => {
 });
 
 test("expired-reference runner rejects an empty REST redemption", async () => {
-  const { status, summary } = await expired({ ttlMs: 300, faults: ["empty-redemption"] });
+  const { status, summary } = await expired({ ttlMs: 1000, faults: ["empty-redemption"] });
   assert.equal(status, 1);
   assert.match(summary.reason, /REST redemption returned an empty collection/);
 });
 
 test("expired-reference runner rejects an MCP redemption without data", async () => {
-  const { status, summary } = await expired({ ttlMs: 300, faults: ["mcp-empty-redemption"] });
+  const { status, summary } = await expired({ ttlMs: 1000, faults: ["mcp-empty-redemption"] });
   assert.equal(status, 1);
   assert.match(summary.reason, /MCP redemption returned an empty collection/);
 });
 
 test("expired-reference runner rejects an arbitrary success envelope", async () => {
-  const { status, summary } = await expired({ ttlMs: 300, faults: ["arbitrary-success"] });
+  const { status, summary } = await expired({ ttlMs: 1000, faults: ["arbitrary-success"] });
   assert.equal(status, 1);
   assert.match(summary.reason, /REST redemption returned no data/);
 });
 
 test("expired-reference runner rejects negative timing configuration", async () => {
   for (const [key, value] of [["QUALIFICATION_EXPIRY_GRACE_MS", "-1"], ["QUALIFICATION_MAX_WAIT_MS", "-1"]]) {
-    const { status, summary } = await expired({ ttlMs: 300 }, { [key]: value });
+    const { status, summary } = await expired({ ttlMs: 1000 }, { [key]: value });
     assert.equal(status, 2, key);
     assert.match(summary.reason, /invalid timing configuration/);
   }
