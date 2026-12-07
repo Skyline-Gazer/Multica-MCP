@@ -72,8 +72,11 @@ if (mode === "review-closure") {
     const attributedToPr = url => {
       if (typeof url !== "string") return false;
       try {
-        const path = new URL(url).pathname;
-        return path.endsWith(`/${owner}/${name}/pull/${pr}`) || path.endsWith(`/${owner}/${name}/pulls/${pr}`);
+        // GitHub returns the repository with its canonical casing, while some
+        // reviewers link with a lowercase owner/name. Compare case-insensitively.
+        const path = new URL(url).pathname.toLowerCase();
+        const repository = `${owner}/${name}`.toLowerCase();
+        return path.endsWith(`/${repository}/pull/${pr}`) || path.endsWith(`/${repository}/pulls/${pr}`);
       } catch { return false; }
     };
     const states = new Map();
@@ -82,7 +85,9 @@ if (mode === "review-closure") {
         gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`])
       ).flat();
       for (const item of statuses) {
-        if (!advisory.includes(item.context)) continue;
+        // Statuses are returned newest first; the first entry for a context is
+        // the current one. A later older entry must not overwrite it.
+        if (!advisory.includes(item.context) || states.has(item.context)) continue;
         states.set(item.context, attributedToPr(item.target_url) ? item.state : "unattributed");
       }
     } catch {
