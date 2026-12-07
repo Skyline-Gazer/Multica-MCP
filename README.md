@@ -6,7 +6,7 @@ An API-first, self-hosted, read-only gateway for [Multica](https://multica.ai), 
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Skyline-Gazer/Multica-MCP)
 
-**Experimental v0.3.1 — trusted single-user deployments only.** See [CI](https://github.com/Skyline-Gazer/Multica-MCP/actions/workflows/ci.yml) for build and mock test results. Live REST and ChatGPT OAuth read calls have succeeded in a single-owner deployment; other clients, refresh, and full live qualification remain open. Optional external OAuth resource-server support is available; write tools remain disabled. This is an independent community project, not an official Multica or Cloudflare service.
+**Experimental v0.3.1 — trusted single-user deployments only.** See [CI](https://github.com/Skyline-Gazer/Multica-MCP/actions/workflows/ci.yml) for build and mock test results, and [the v0.3.1 qualification record](docs/release/v0.3.1.md) for the isolated live run. An isolated qualification run on 2026-12-06 ([run 47663845405](https://github.com/Skyline-Gazer/Multica-MCP/actions/runs/47663845405), source `f24bdca0`) passed the consolidated REST/MCP matrix (REST 43/43, MCP 42/42, `problems: []`), the negative checks (8/8), the controlled-negative checks (10/10) and the expired-reference check against a dedicated qualification Worker. That is fixture-scoped qualification, not production acceptance, and it does not cover every client, OAuth refresh/revocation, or all upstream pagination edge cases. Live REST and ChatGPT OAuth read calls have also succeeded in a single-owner deployment. Optional external OAuth resource-server support is available; write tools remain disabled. This is an independent community project, not an official Multica or Cloudflare service.
 
 ## Architecture
 
@@ -81,7 +81,7 @@ curl -fsS -H "Authorization: Bearer $MCP_ACCESS_TOKEN" \
 | /api/v1/diagnostics | Authenticated local configuration checks (no upstream call) |
 | /openapi.json | Authenticated OpenAPI 3.1 description |
 
-REST defaults to `view=compact` (allowlisted scalar fields, strings capped at 1,000 characters; project progress additionally keeps sanitized scalar `segments`/`trend` breakdowns). Use `fields=id,title,status` where those fields are allowed. `view=full` explicitly requests the redacted upstream response; it cannot be combined with `fields`. The snapshot is compact only and reports counts for the **returned page**, never project-wide totals. Unknown query parameters and duplicate keys are rejected. List endpoints accept limit 1–50 and offset 0–100,000. Upstream pagination semantics remain unverified. Compact projections may fail closed on unknown upstream response shapes. Full responses may contain sensitive data even after redaction. Use full view for complete long comments rather than treating compact previews as complete review evidence. The active-task `tasks` array is projected without collapsing multiple tasks; full view preserves the upstream envelope.
+REST defaults to `view=compact` (allowlisted scalar fields, strings capped at 1,000 characters; project progress additionally keeps sanitized scalar `segments`/`trend` breakdowns). Use `fields=id,title,status` where those fields are allowed. `view=full` explicitly requests the redacted upstream response; it cannot be combined with `fields`. The snapshot is compact only and reports counts for the **returned page**, never project-wide totals. Unknown query parameters and duplicate keys are rejected. List endpoints accept limit 1–50 and offset 0–100,000. Pagination behavior is qualified for the recorded fixture set; upstream pagination edge semantics remain unverified. Compact projections may fail closed on unknown upstream response shapes. Full responses may contain sensitive data even after redaction. Use full view for complete long comments rather than treating compact previews as complete review evidence. The active-task `tasks` array is projected without collapsing multiple tasks; full view preserves the upstream envelope.
 
 The OpenAPI document contains supported parameters and operation IDs; provide credentials through your client's secret store. The API does not support writes or arbitrary upstream proxying. REST calls avoid MCP tool discovery overhead, but actual model-token savings depend primarily on returned data and client behavior; no measured savings are claimed.
 
@@ -216,6 +216,21 @@ Connect to `http://localhost:8787/mcp` using a trusted header-capable client. `p
 
 For manual deployment, authenticate Wrangler (`npx wrangler login`), configure the four secrets using `npx wrangler secret put NAME` (or the dashboard), and run `npm run deploy`. If Wrangler offers to create the Worker first, it must remain inaccessible until valid secrets are configured. Keep secrets out of command arguments, shell history and logs.
 
+### Qualification evidence (v0.3.1)
+
+| Item | Value |
+| --- | --- |
+| Product source | `main` `f24bdca05bbf6d5baae3d149f91389c9167a035f`; `dev` `7c076045b3efec41db1cf19565eed622203246a0` (identical trees) |
+| Workflow run | [Matrix Qualification 47663845405](https://github.com/Skyline-Gazer/Multica-MCP/actions/runs/47663845405), attempt 1, conclusion `success` |
+| Aggregate | `PASS`; REST `43/43`, MCP `42/42`, `problems: []` |
+| Matrix | 43/43 rows `PASS` |
+| Negative | NEG-01..NEG-08: 8/8 `PASS` |
+| Controlled negative | NEG-10..NEG-12h: 10/10 `PASS` |
+| Expired reference | NEG-09 `PASS`; TTL 900 s, waited 909,464 ms; pre-expiry REST 200 / MCP redeemed; post-expiry REST 410 and MCP error `expired_reference` |
+| Environment | Dedicated qualification Worker `https://multica-mcp-qualification.r7a.workers.dev`; protected `live-qualification` environment |
+
+This evidence is fixture-scoped and isolated from production. It does not establish production deployment acceptance, OAuth refresh/revocation, interoperability with every client, or upstream pagination edge behavior. Residual harness findings are tracked in [#57](https://github.com/Skyline-Gazer/Multica-MCP/issues/57); the semantic review-closure incident is tracked in [#58](https://github.com/Skyline-Gazer/Multica-MCP/issues/58).
+
 ## Security model
 
 - GET-only operation allowlist, fixed HTTPS upstream origin and manual redirect rejection (compatible with Workers runtime).
@@ -237,10 +252,11 @@ See [SECURITY.md](SECURITY.md) for reporting and deployment boundaries.
 - [x] Native Workers runtime regression test (mocked upstream HTTP; no live credentials)
 - [x] Format negotiation and stateless authenticated reference delivery
 - [x] Live ChatGPT project, compact TSV issue list and empty active-task reads
-- [ ] Other clients, populated active tasks and complete upstream pagination qualification
+- [x] Isolated deployed qualification Worker: consolidated REST/MCP matrix, negative, controlled-negative and expired-reference checks (run 47663845405; fixture-scoped)
+- [ ] Other clients, populated active tasks and complete upstream pagination edge qualification
 - [x] Committed dependency lockfile and reproducible `npm ci` install
-- [ ] Live API, pagination and thread validation
-- [ ] End-to-end deployed Worker / client interoperability tests
+- [x] Live API, pagination and thread validation for the recorded qualification fixtures (not production acceptance)
+- [ ] End-to-end production Worker / client interoperability tests
 - [x] Optional external OAuth resource server with owner/scope pinning
 - [x] Auth0 + ChatGPT authorization and initial live reads (single-owner deployment)
 - [ ] Live OAuth refresh, disconnect/revocation and ChatGPT full Markdown reference qualification
