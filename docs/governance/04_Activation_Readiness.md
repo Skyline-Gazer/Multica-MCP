@@ -19,7 +19,7 @@ The workflow now uses `pull_request`. It still checks out `scripts/governance-ch
 |---|---|---|
 | `pull_request` + base script | Workflow can be edited by PR; script is trusted | ACTIVE (advisory) |
 | `pull_request_target` | Trusted base workflow | BLOCKED by GitHub public-repo policy; Owner can add an Actions event policy allowing this workflow |
-| `workflow_run` after CI | Trusted default-branch workflow | NOT IMPLEMENTED; needs a separate qualification because review bots may finish after CI |
+| `workflow_run` after CI | Trusted default-branch workflow | REJECTED by Owner (OD-RI-05) as disproportionate; not implemented |
 
 ## Target ruleset
 
@@ -27,7 +27,7 @@ The workflow now uses `pull_request`. It still checks out `scripts/governance-ch
 
 ## Re-evaluation
 
-The workflow re-runs on `pull_request` and `pull_request_review` (submitted/dismissed). GitHub does not expose thread resolution or commit-status completion as Actions triggers, so resolving a thread or Devin finishing does not automatically rerun the advisory check; re-run the workflow run from the Actions UI or push. The review-closure job re-reads status and threads immediately before passing, so a late change fails rather than silently passing. The advisory result may be stale until rerun; it is not a Required check.
+The workflow re-runs on `pull_request` and `pull_request_review` (submitted/dismissed). GitHub does not expose thread resolution or commit-status completion as Actions triggers, so resolving a thread or a bot finishing does not automatically rerun the advisory check; re-run the workflow run from the Actions UI or push. The review-closure job re-reads threads and the head immediately before passing, so a late change fails rather than silently passing. Review-bot states are advisory evidence, not a required input; see `05_Review_Disposition_Policy.md`. The advisory result may be stale until rerun; it is not a Required check.
 
 ## Required approval count
 

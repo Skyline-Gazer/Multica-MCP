@@ -25,7 +25,7 @@ Read-back was performed through `GET /repos/Skyline-Gazer/Multica-MCP/rulesets/2
 | Required `test` check | ACTIVE | RS-04/05 |
 | Review thread resolution | ACTIVE | RS-06 |
 | `branch-route` CI gate | IMPLEMENTED, NOT REQUIRED | Becomes effective for `main` PRs once present on `main`; no timing race |
-| `review-closure` CI gate | IMPLEMENTED, ADVISORY | Deliberately not Required until a deterministic refresh trigger is qualified |
+| `review-closure` CI gate | IMPLEMENTED, ADVISORY | Structural checks only; bot states are reported as advisory evidence. Not Required (OD-RI-05) |
 | Human approvals | 0 required | Single-owner deployment; self-approval is impossible |
 
 No required check name was added before that check existed and succeeded on a candidate. No protection was lowered.
@@ -50,4 +50,4 @@ Do not delete the ruleset to "fix" a blocked merge; use a synchronization PR or 
 
 - Confirm `branch-route` runs and rejects a non-`dev` PR to `main` once the workflow is on `main`.
 - Decide whether to add `branch-route` as a Required check after one successful run on `main`.
-- Keep `review-closure` advisory until a bot-completion or scheduled trigger is implemented and qualified.
+- Keep `review-closure` advisory. OD-RI-05 rejected a privileged `workflow_run` semantic gate and custom acknowledgement parser; no Required-check change is planned. See `05_Review_Disposition_Policy.md`.

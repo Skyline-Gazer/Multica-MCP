@@ -61,23 +61,20 @@ if (mode === "review-closure") {
       fail(`${unresolved.length} unresolved review thread(s): ${unresolved.map(t => `${t.path}:${t.line ?? "?"}`).join(", ")}`);
     }
 
-    // Devin Review is enabled repository-wide. pending/skipped/neutral are not approval.
+    // Review bots are advisory independent reviewers, not a required gate.
+    // Record what the current head actually reports; pending, skipped, neutral
+    // or missing results are never approval, but they do not fail this check.
+    // The native ruleset remains the authoritative merge gate (test + threads).
     const statuses = JSON.parse(
       gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`])
     ).flat();
-    const devin = statuses.find(item => item.context === "Devin Review");
-    if (!devin) fail("Devin Review has not reported on the current head");
-    else if (devin.state !== "success") fail(`Devin Review state is ${devin.state}`);
-    else {
-      const expected = new RegExp(`^https://app\\.devin\\.ai/review/${owner}/${name}/pull/${pr}$`, "i");
-      if (!expected.test(devin.target_url ?? "")) fail(`Devin Review status target is not this PR: ${devin.target_url ?? "missing"}`);
+    for (const context of ["Devin Review", "Sourcery review", "CodeRabbit"]) {
+      const item = statuses.find(entry => entry.context === context);
+      console.log(`REVIEW_ADVISORY ${context}=${item?.state ?? "missing"}`);
     }
 
-    // Re-read after the checks so a head or status advance cannot slip through.
+    // Re-read after the checks so a head or thread advance cannot slip through.
     if (pull().head.sha !== eventSha) fail("PR head advanced while governance checks were running");
-    const latest = JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`]))
-      .flat().find(item => item.context === "Devin Review");
-    if (!latest || latest.state !== "success") fail(`Devin Review changed to ${latest?.state ?? "absent"} while checks were running`);
     const latestThreads = readUnresolved(owner, name);
     if (latestThreads.length) fail(`${latestThreads.length} review thread(s) opened while checks were running`);
     if (pull().head.sha !== eventSha) fail("PR head advanced after final checks");
