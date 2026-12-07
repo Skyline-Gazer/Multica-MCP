@@ -67,14 +67,23 @@ if (mode === "review-closure") {
     // The native ruleset remains the authoritative merge gate (test + threads).
     const advisory = ["Devin Review", "Sourcery review", "CodeRabbit"];
     // Evidence attached to another PR or repository must not be reported as this
-    // PR's review. Status targets and check-run detail URLs must name this repo
-    // and PR; check runs may instead carry the PR in `pull_requests`.
-    const attributedToPr = url => {
+    // PR's review. Status targets and check-run detail URLs must use the
+    // reviewer's known host and name this repo and PR; check runs may instead
+    // carry the PR in `pull_requests`.
+    const advisoryHosts = {
+      "Devin Review": ["app.devin.ai"],
+      "Sourcery review": ["github.com", "sourcery.ai"],
+      CodeRabbit: ["github.com", "app.coderabbit.ai"],
+    };
+    const attributedToPr = (url, context) => {
       if (typeof url !== "string") return false;
       try {
+        const parsed = new URL(url);
+        const host = parsed.hostname.toLowerCase();
+        if (!(advisoryHosts[context] ?? []).includes(host)) return false;
         // GitHub returns the repository with its canonical casing, while some
         // reviewers link with a lowercase owner/name. Compare case-insensitively.
-        const path = new URL(url).pathname.toLowerCase();
+        const path = parsed.pathname.toLowerCase();
         const repository = `${owner}/${name}`.toLowerCase();
         return path.endsWith(`/${repository}/pull/${pr}`) || path.endsWith(`/${repository}/pulls/${pr}`);
       } catch { return false; }
@@ -88,7 +97,7 @@ if (mode === "review-closure") {
         // Statuses are returned newest first; the first entry for a context is
         // the current one. A later older entry must not overwrite it.
         if (!advisory.includes(item.context) || states.has(item.context)) continue;
-        states.set(item.context, attributedToPr(item.target_url) ? item.state : "unattributed");
+        states.set(item.context, attributedToPr(item.target_url, item.context) ? item.state : "unattributed");
       }
     } catch {
       for (const context of advisory) if (!states.has(context)) states.set(context, "unavailable");
@@ -101,7 +110,11 @@ if (mode === "review-closure") {
       for (const item of runs) {
         if (!advisory.includes(item.name)) continue;
         const numbers = Array.isArray(item.pull_requests) ? item.pull_requests.map(entry => entry?.number) : [];
-        const attributed = numbers.includes(Number(pr)) || attributedToPr(item.details_url);
+        // When GitHub reports an explicit PR association, it is authoritative;
+        // the detail URL is only a fallback for runs with no association.
+        const attributed = numbers.length
+          ? numbers.includes(Number(pr))
+          : attributedToPr(item.details_url, item.name);
         const state = item.status !== "completed" ? "pending" : item.conclusion ?? "unknown";
         states.set(item.name, attributed ? state : "unattributed");
       }

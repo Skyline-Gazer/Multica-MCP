@@ -49,5 +49,5 @@ Do not delete the ruleset to "fix" a blocked merge; use a synchronization PR or 
 ## 5. Pending after release
 
 - Confirm `branch-route` runs and rejects a non-`dev` PR to `main` once the workflow is on `main`.
-- Decide whether to add `branch-route` as a Required check after one successful run on `main`.
+- Keep `branch-route` advisory until a trusted trigger exists (see `04_Activation_Readiness.md`); do not add it as Required while a same-repository PR can edit the workflow definition.
 - Keep `review-closure` advisory. OD-RI-05 rejected a privileged `workflow_run` semantic gate and custom acknowledgement parser; no Required-check change is planned. See `05_Review_Disposition_Policy.md`.

@@ -23,7 +23,7 @@ Actionable findings and their dispositions are governed by
 - Workflow: `.github/workflows/governance.yml`, triggered by `pull_request` (and review events). GitHub blocks `pull_request_target` in public repositories by default since 2026-12-02, so this check is advisory: it checks out the script from the trusted base SHA, but a same-repository PR can edit the workflow definition. Repository workflow permissions must stay read-only.
 - Trusted code: only the script comes from the base revision (`github.event.pull_request.base.sha`). The workflow definition itself is PR-controlled under `pull_request`; a same-repository PR can change the steps. The check is advisory, not a security boundary.
 - Permissions: `contents: read`, `pull-requests: read`, `statuses: read`, `checks: read`. No secrets, no write scopes.
-- Data sources: REST pull request, paginated REST commit statuses, paginated GraphQL review threads.
+- Data sources: REST pull request, paginated REST commit statuses, paginated REST check runs, paginated GraphQL review threads.
 - Bot states are printed as `REVIEW_ADVISORY <context>=<state>` for Devin Review, Sourcery and CodeRabbit. They are evidence, not a pass/fail input.
 - The PR head is re-read after all checks; an advance during evaluation fails the check.
 - Exit behavior: a stale head, unresolved thread, or thread opened during the run prints `::error::…` and fails the job. Bot unavailability does not fail it.
@@ -52,9 +52,12 @@ is therefore **advisory**, not a Required check:
 
 ## Activation decision
 
-`branch-route` can be made Required after it exists on `main`, because it has no
-timing race and no write scope. `review-closure` stays advisory. This is
-recorded rather than silently enabled.
+`branch-route` may be considered for a Required check only after a trusted
+trigger is available (for example, the Owner enables `pull_request_target` via
+an Actions event policy). Under the current PR-controlled `pull_request`
+workflow a same-repository PR can edit the job, so neither `branch-route` nor
+`review-closure` is Required; the native ruleset remains the merge gate.
+`review-closure` stays advisory. This is recorded rather than silently enabled.
 
 ## Rollback
 
