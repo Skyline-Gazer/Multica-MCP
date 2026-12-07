@@ -188,7 +188,7 @@ An unauthenticated request to a configured REST or MCP endpoint should return HT
 | `get_issue_usage` | issue_id (UUID) | Usage telemetry |
 | `get_active_task` | issue_id (UUID) | Active task snapshot |
 
-Results include an observation timestamp. Data is an upstream snapshot, not a live subscription. Pagination, full comment threads and upstream payload schemas are not yet certified. Unpriced usage counters do not demonstrate zero cost. Unsupported shapes fail closed rather than silently inventing results.
+Results include an observation timestamp. Data is an upstream snapshot, not a live subscription. REST issue-list pagination with a nonzero offset is qualified for the recorded fixtures; MCP offset handling, pagination for other list endpoints, full comment threads and upstream payload schemas are not yet certified. Unpriced usage counters do not demonstrate zero cost. Unsupported shapes fail closed rather than silently inventing results.
 
 ## Local development and CLI deployment
 
