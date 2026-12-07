@@ -22,7 +22,7 @@ as part of this record.
 - Fail-closed configuration, scope and response checks; bounded responses;
   credential-field and configured-secret redaction.
 - Consolidated qualification harness: shared client, operation-specific
-  ordering, bounded stable comparisons, pagination contracts,
+  ordering, bounded stable comparisons, issue-list pagination contract,
   controlled-negative runtime checks and signed-reference expiry verification.
 
 ### Qualification
