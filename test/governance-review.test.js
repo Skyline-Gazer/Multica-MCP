@@ -31,11 +31,48 @@ function fixture(mode) {
   writeFileSync(join(dir, "pr-late.json"), JSON.stringify({ head: { sha: OTHER } }));
   writeFileSync(join(dir, "threads.json"), JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: threads } } } } }));
   writeFileSync(join(dir, "threads-late.json"), JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: late } } } } }));
-  writeFileSync(join(dir, "statuses.json"), JSON.stringify([statuses]));
-  writeFileSync(join(dir, "check-runs.json"), JSON.stringify([{ total_count: checkRuns.length, check_runs: checkRuns }]));
-  const failApi = mode === "api-error" ? "echo 'api unavailable' >&2; exit 1" : null;
+  const encode = (values, pretty) => values.map(value => JSON.stringify(value, null, pretty ? 2 : 0)).join("\n");
+  // Deliberately malformed streams prove the parser fails closed.
+  const rawStatuses = mode === "truncated"
+    ? '{"context":"Devin Review","state":"success"}\n{"context":'
+    : mode === "non-json" ? "not json" : null;
+  writeFileSync(join(dir, "statuses.jsonl"), rawStatuses ?? encode(statuses, mode === "multiline"));
+  writeFileSync(join(dir, "check-runs.jsonl"), encode(checkRuns, mode === "multiline"));
   const gh = join(dir, "gh");
-  writeFileSync(gh, `#!/bin/sh\ncase "$*" in\n  *graphql*)\n    if [ -f "${dir}/count" ]; then cat "${dir}/threads-late.json"; else touch "${dir}/count"; cat "${dir}/threads.json"; fi ;;\n  *statuses*) ${failApi ?? `cat "${dir}/statuses.json"`} ;;\n  *check-runs*) ${failApi ?? `cat "${dir}/check-runs.json"`} ;;\n  *pulls/1*)\n    if [ "${mode}" = "head-race" ]; then\n      if [ -f "${dir}/prcount" ]; then cat "${dir}/pr-late.json"; else touch "${dir}/prcount"; cat "${dir}/pr.json"; fi\n    else cat "${dir}/pr.json"; fi ;;\n  *) echo '{}' ;;\nesac\n`);
+  // The fake gh rejects --slurp and validates the exact value following
+  // --jq/-q. A substring match would let a wrong filter (for example
+  // ".[] | .state") pass with pre-filtered fixtures. Only shell built-ins are
+  // used, so the fake does not depend on jq or grep.
+  const requireJq = expected => `
+    paginate=0; jq=""; prev=""
+    for a in "$@"; do
+      [ "$a" = "--paginate" ] && paginate=1
+      case "$prev" in --jq|-q) jq="$a" ;; esac
+      prev="$a"
+    done
+    [ "$paginate" = 1 ] || { echo 'missing --paginate' >&2; exit 1; }
+    [ "$jq" = '${expected}' ] || { echo "wrong jq filter: $jq" >&2; exit 1; }
+  `;
+  writeFileSync(gh, `#!/bin/sh
+case "$*" in
+  *--slurp*) echo 'unknown flag: --slurp' >&2; exit 1 ;;
+  *graphql*)
+    if [ -f "${dir}/count" ]; then cat "${dir}/threads-late.json"; else touch "${dir}/count"; cat "${dir}/threads.json"; fi ;;
+  *statuses*)
+    if [ "${mode}" = "api-error" ]; then echo 'api unavailable' >&2; exit 1; fi
+    ${requireJq(".[]")}
+    cat "${dir}/statuses.jsonl" ;;
+  *check-runs*)
+    if [ "${mode}" = "api-error" ]; then echo 'api unavailable' >&2; exit 1; fi
+    ${requireJq(".check_runs[]?")}
+    cat "${dir}/check-runs.jsonl" ;;
+  *pulls/1*)
+    if [ "${mode}" = "head-race" ]; then
+      if [ -f "${dir}/prcount" ]; then cat "${dir}/pr-late.json"; else touch "${dir}/prcount"; cat "${dir}/pr.json"; fi
+    else cat "${dir}/pr.json"; fi ;;
+  *) echo '{}' ;;
+esac
+`);
   chmodSync(gh, 0o755);
   return dir;
 }
@@ -93,6 +130,23 @@ test("the newest commit status wins over an older pending status", () => {
   const result = run("status-history");
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /REVIEW_ADVISORY Devin Review=success/);
+});
+
+test("multi-line JSON output is parsed for every advisory source", () => {
+  const result = run("multiline");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /REVIEW_ADVISORY Devin Review=success/);
+  assert.match(result.stdout, /REVIEW_ADVISORY Sourcery review=success/);
+  assert.match(result.stdout, /REVIEW_ADVISORY CodeRabbit=skipped/);
+});
+
+test("incomplete or non-JSON advisory output fails closed as unavailable", () => {
+  for (const mode of ["truncated", "non-json"]) {
+    const result = run(mode);
+    assert.equal(result.status, 0, `${mode}: ${result.stdout}${result.stderr}`);
+    assert.match(result.stdout, /REVIEW_ADVISORY Devin Review=unavailable/, mode);
+    assert.match(result.stdout, /GOVERNANCE_PASS/, mode);
+  }
 });
 
 test("advisory API failures are reported without stopping structural checks", () => {

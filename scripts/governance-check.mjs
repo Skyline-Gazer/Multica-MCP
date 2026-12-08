@@ -23,6 +23,29 @@ function graphql(query) {
   return JSON.parse(gh(["api", "graphql", "-f", `query=${query}`]));
 }
 
+// gh api --jq may print compact or pretty-printed values. Accumulate lines
+// until a complete JSON value parses so a multi-line object is not split.
+function parseJsonValues(text) {
+  const values = [];
+  let buffer = "";
+  for (const line of text.split("\n")) {
+    buffer += (buffer ? "\n" : "") + line;
+    if (!buffer.trim()) { buffer = ""; continue; }
+    try {
+      values.push(JSON.parse(buffer));
+      buffer = "";
+    } catch {
+      // Not a complete value yet; keep accumulating.
+    }
+  }
+  if (buffer.trim()) throw new Error("incomplete JSON output");
+  return values;
+}
+
+function ghLines(args) {
+  return parseJsonValues(gh(args));
+}
+
 if (!MODES.has(mode)) fail(`unsupported mode: ${mode}`);
 
 // A main-bound PR must originate from this repository's dev branch.
@@ -90,9 +113,9 @@ if (mode === "review-closure") {
     };
     const states = new Map();
     try {
-      const statuses = JSON.parse(
-        gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`])
-      ).flat();
+      const statuses = ghLines([
+        "api", "--paginate", `repos/${repo}/commits/${eventSha}/statuses?per_page=100`, "--jq", ".[]",
+      ]);
       for (const item of statuses) {
         // Statuses are returned newest first; the first entry for a context is
         // the current one. A later older entry must not overwrite it.
@@ -103,10 +126,11 @@ if (mode === "review-closure") {
       for (const context of advisory) if (!states.has(context)) states.set(context, "unavailable");
     }
     try {
-      const pages = JSON.parse(
-        gh(["api", "--paginate", "--slurp", `repos/${repo}/commits/${eventSha}/check-runs?per_page=100&filter=latest`])
-      );
-      const runs = pages.flatMap(page => Array.isArray(page?.check_runs) ? page.check_runs : []);
+      const runs = ghLines([
+        // `[]?` tolerates a page without a check_runs array instead of making
+        // the whole lookup unavailable.
+        "api", "--paginate", `repos/${repo}/commits/${eventSha}/check-runs?per_page=100&filter=latest`, "--jq", ".check_runs[]?",
+      ]);
       for (const item of runs) {
         if (!advisory.includes(item.name)) continue;
         const numbers = Array.isArray(item.pull_requests) ? item.pull_requests.map(entry => entry?.number) : [];
