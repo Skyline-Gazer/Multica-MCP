@@ -1,0 +1,51 @@
+name: Standards MCP Client
+# Independent standards-based client lane (§5). Separate from matrix
+# qualification evidence: it never writes the TSV and never feeds the
+# qualification aggregate. Isolated Worker only; never targets production.
+on:
+  workflow_dispatch:
+    inputs:
+      fixtures_json:
+        description: "JSON of explicitly verified non-sensitive synthetic fixture identifiers (project_id, issue_id, agent_id)"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: standards-mcp-client-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trusted ref only
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/main|refs/heads/dev) ;;
+            *) echo "::error::STANDARDS_BLOCKED only main or dev branches may run"; exit 1 ;;
+          esac
+  client:
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: live-qualification
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci --no-audit --no-fund
+      - name: Standards client checks
+        env:
+          STANDARDS_GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          STANDARDS_MCP_TOKEN: ${{ secrets.MCP_ACCESS_TOKEN }}
+          STANDARDS_FIXTURES: ${{ inputs.fixtures_json }}
+          STANDARDS_RESULTS_OUTPUT: standards-client-results.json
+        run: node scripts/standards-mcp-client.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: standards-client-evidence
+          path: standards-client-results.json
+          if-no-files-found: error
+          overwrite: true
